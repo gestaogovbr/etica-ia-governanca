@@ -17,8 +17,14 @@ import { Administrador } from 'src/modules/auth/entities/administrador.entity';
         migrations: [join(__dirname, '../migrations/*.{ts,js}')],
         migrationsTableName: 'migrations',
         synchronize: process.env.NODE_ENV === 'development' ? true : false,
-        migrationsRun: true, // Executar migrations automaticamente ao iniciar
-        logging: process.env.NODE_ENV === 'development',
+        migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN === 'true',
+        // O ambiente local roda com NODE_ENV=dev (nao "development") justamente
+        // para manter o synchronize desligado e deixar as migracoes como unica
+        // fonte do schema, como em producao. TYPEORM_LOGGING permite ligar o log
+        // de SQL sem reativar o synchronize junto.
+        logging:
+          process.env.NODE_ENV === 'development' ||
+          process.env.TYPEORM_LOGGING === 'true',
         autoLoadEntities: true,
       }),
     }),

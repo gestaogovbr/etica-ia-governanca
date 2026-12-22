@@ -6,10 +6,35 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsSafeHttpsUrl } from '../../../shared/validators/is-safe-https-url.decorator';
+import { isBlankUrl } from '../../../shared/utils/safe-url';
+
+export class LearningResourceDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  text: string;
+
+  // Vazio = recurso sem link; informado, so https seguro (normalizado no service).
+  @ValidateIf((_, value) => !isBlankUrl(value))
+  @IsString()
+  @MaxLength(2048)
+  @IsSafeHttpsUrl({ message: 'session.invalid_resource_url' })
+  url?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  max_percentage?: number | null;
+}
 
 class TriageLevelDto {
   @IsString()
@@ -51,9 +76,15 @@ export class CreateSessionDto {
   @IsInt()
   priority: number;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  ethical_principles: string;
+  ethical_principles?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LearningResourceDto)
+  learning_resources?: LearningResourceDto[] | null;
 
   @IsOptional()
   @IsBoolean()
@@ -75,6 +106,10 @@ export class CreateSessionDto {
   @ValidateNested()
   @Type(() => TriageConfigDto)
   triage_config?: TriageConfigDto | null;
+
+  @IsOptional()
+  @IsInt()
+  classification_profile_id?: number | null;
 }
 
 export { TriageConfigDto, TriageLevelDto };

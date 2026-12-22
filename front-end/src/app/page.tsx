@@ -51,9 +51,9 @@ function SummaryCard({
 	return (
 		<div className="br-card">
 			<div className="card-content">
-				<p className="text-sm text-gray-500">{label}</p>
-				<p className="mt-2 text-3xl font-semibold text-[#0F3B62]">{value}</p>
-				{subtitle && <p className="text-xs text-gray-400">{subtitle}</p>}
+				<p className="m-0 text-sm text-gray-500">{label}</p>
+				<p className="m-0 mt-2 text-3xl font-semibold text-[#0F3B62]">{value}</p>
+				{subtitle && <p className="m-0 text-xs text-gray-400">{subtitle}</p>}
 			</div>
 		</div>
 	);
@@ -318,7 +318,17 @@ export default function Home() {
 														labels: { style: { colors: "#374151" } },
 													},
 													colors: ["#0C326F"],
-													grid: { strokeDashArray: 4 },
+													// Espaço à direita para o rótulo "xx.xx pts" da barra mais longa.
+													grid: { strokeDashArray: 4, padding: { right: 56 } },
+													responsive: [
+														{
+															breakpoint: 640,
+															options: {
+																dataLabels: { offsetX: 4, style: { fontSize: "11px" } },
+																grid: { padding: { right: 64 } },
+															},
+														},
+													],
 													noData: {
 														text: t("home.no_data"),
 													},
@@ -343,7 +353,7 @@ export default function Home() {
 									</p>
 							</div> */}
 							<div className="card-content">
-								<div className="overflow-x-auto">
+								<div className="max-w-full overflow-x-auto">
 									<div className="br-table" data-search="data-search">
 										<div className="table-header">
 											<div className="top-bar">
@@ -351,7 +361,7 @@ export default function Home() {
 											</div>
 										</div>
 
-										<table>
+										<table className="min-w-[760px]">
 											<caption>{t("home.section_answer_frequency_title")}</caption>
 											<thead>
 												<tr>

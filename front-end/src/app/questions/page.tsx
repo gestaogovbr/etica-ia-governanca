@@ -1,9 +1,12 @@
 "use client";
 import DefaultLayout from "@/components/Layouts/DefaultLayout";
+import HelpTooltip from "@/components/HelpTooltip";
 import { UseDialog } from "@/contexts/DialogAlertContext";
 import { fetchApi } from "@/service/api";
 import { useI18n } from "@/service/language";
 import { IconNames } from "@/types/menu";
+import SafeLink from "@/components/common/SafeLink";
+import { toSafeHttpsUrl } from "@/utils/safeUrl";
 import { useEffect, useMemo, useState } from "react";
 import * as icones from "react-icons/hi2";
 
@@ -56,24 +59,28 @@ type OptionDraft = {
 	reason_if_negative?: string;
 	reason_if_selected?: string;
 	recommendation_if_selected?: string;
+	resource_text?: string;
+	resource_url?: string;
+	// Forma já normalizada (como vai para o banco); aceita para que normalizeDraft
+	// seja idempotente quando recebe um item já normalizado.
+	resource?: { text?: string; url?: string } | null;
 };
 
-const KNOWN_OPTION_FIELDS: (keyof OptionDraft)[] = [
-	"text",
-	"value",
-	"score",
-	"points",
-	"points_per_selection",
-	"trigger",
-	"trigger_if_selected",
-	"best_practice_description",
-	"recommendation_if_chosen_and_suboptimal",
-	"reason_if_negative",
-	"reason_if_selected",
-	"recommendation_if_selected",
+const TRIGGER_OPTIONS = [
+	{ value: "", labelKey: "questions.options.trigger.none" },
+	{ value: "ALTO_RISCO", labelKey: "questions.options.trigger.high" },
+	{ value: "EXCESSIVO", labelKey: "questions.options.trigger.excessive" },
 ];
 
-const NUMERIC_OPTION_FIELDS = new Set(["score", "points", "points_per_selection"]);
+const slugifyOptionValue = (value?: string) => {
+	const normalized = String(value || "")
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "_")
+		.replace(/^_+|_+$/g, "");
+	return normalized || `opcao_${Date.now()}`;
+};
 
 const toArrayOptions = (raw: any): any[] => {
 	if (!raw) return [];
@@ -94,42 +101,55 @@ const toDraftList = (raw: any): OptionDraft[] => {
 		text: opt?.text ?? opt?.label ?? "",
 		value: opt?.value ?? "",
 		score: opt?.score ?? opt?.score_positive ?? opt?.score_negative ?? "",
-		points: opt?.points ?? "",
+		points: opt?.points ?? opt?.score ?? opt?.points_per_selection ?? "",
 		points_per_selection: opt?.points_per_selection ?? "",
 		trigger: opt?.trigger ?? "",
-		trigger_if_selected: opt?.trigger_if_selected ?? "",
+		trigger_if_selected: opt?.trigger_if_selected ?? opt?.trigger ?? "",
 		best_practice_description: opt?.best_practice_description ?? "",
 		recommendation_if_chosen_and_suboptimal: opt?.recommendation_if_chosen_and_suboptimal ?? "",
 		reason_if_negative: opt?.reason_if_negative ?? "",
-		reason_if_selected: opt?.reason_if_selected ?? "",
-		recommendation_if_selected: opt?.recommendation_if_selected ?? "",
+		reason_if_selected: opt?.reason_if_selected ?? opt?.reason_if_negative ?? "",
+		recommendation_if_selected: opt?.recommendation_if_selected ?? opt?.recommendation_if_chosen_and_suboptimal ?? "",
+		resource_text: opt?.resource?.text ?? "",
+		resource_url: opt?.resource?.url ?? "",
 	}));
 };
 
 const normalizeDraft = (draft: OptionDraft): Record<string, any> => {
 	const result: Record<string, any> = {};
-	const setIfValid = (key: keyof OptionDraft, value: any) => {
+	const setTextIfValid = (key: keyof OptionDraft, value: any) => {
 		if (value === null || typeof value === "undefined") return;
 		if (typeof value === "string") {
 			const trimmed = value.trim();
 			if (!trimmed) return;
-			if (NUMERIC_OPTION_FIELDS.has(key)) {
-				const parsed = Number(trimmed);
-				result[key] = Number.isFinite(parsed) ? parsed : trimmed;
-				return;
-			}
 			result[key] = trimmed;
-			return;
-		}
-		if (NUMERIC_OPTION_FIELDS.has(key)) {
-			const parsed = Number(value);
-			result[key] = Number.isFinite(parsed) ? parsed : value;
 			return;
 		}
 		result[key] = value;
 	};
+	const setNumberIfValid = (key: keyof OptionDraft, value: any) => {
+		if (value === null || typeof value === "undefined" || value === "") return;
+		const parsed = Number(value);
+		if (Number.isFinite(parsed)) result[key] = parsed;
+	};
 
-	KNOWN_OPTION_FIELDS.forEach((field) => setIfValid(field, draft[field]));
+	setTextIfValid("text", draft.text);
+	setTextIfValid("value", draft.value);
+	setNumberIfValid("points", draft.points ?? draft.score ?? draft.points_per_selection);
+	setTextIfValid("trigger_if_selected", draft.trigger_if_selected || draft.trigger);
+	setTextIfValid("best_practice_description", draft.best_practice_description);
+	setTextIfValid("reason_if_selected", draft.reason_if_selected || draft.reason_if_negative);
+	setTextIfValid(
+		"recommendation_if_selected",
+		draft.recommendation_if_selected || draft.recommendation_if_chosen_and_suboptimal
+	);
+	// Material de apoio: gravado como { text, url }; sem URL a chave é omitida.
+	const cleanDraftText = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+	const resourceUrl = cleanDraftText(draft.resource_url) || cleanDraftText(draft.resource?.url);
+	if (resourceUrl) {
+		const resourceText = cleanDraftText(draft.resource_text) || cleanDraftText(draft.resource?.text);
+		result.resource = { text: resourceText || resourceUrl, url: resourceUrl };
+	}
 	return result;
 };
 
@@ -439,11 +459,14 @@ export default function ListaQuestoes() {
 
 	const saveOptionDraft = () => {
 		if (isReadOnlyModal) return;
-		const normalized = normalizeDraft(optionDraft);
-		if (!normalized.value || !normalized.text) {
+		const normalized = normalizeDraft({
+			...optionDraft,
+			value: optionDraft.value || slugifyOptionValue(optionDraft.text),
+		});
+		if (!normalized.text) {
 			showDialog(
 				t("dlg.attention"),
-				"Preencha ao menos 'value' e 'text'.",
+				"Preencha o texto da alternativa.",
 				"#1451B4",
 				t("dlg.ok") || "OK",
 				"error",
@@ -451,12 +474,24 @@ export default function ListaQuestoes() {
 			);
 			return;
 		}
+		// Material de apoio: só https seguro, gravado no formato normalizado.
+		if (normalized.resource?.url) {
+			const safeUrl = toSafeHttpsUrl(normalized.resource.url);
+			if (!safeUrl) {
+				showDialog(t("dlg.attention"), t("questions.options.resource_url.invalid"), "#1451B4", t("dlg.tryAgain"), "error", () => { });
+				return;
+			}
+			normalized.resource = { ...normalized.resource, url: safeUrl };
+		}
+		// A lista guarda itens no formato de rascunho (resource_text/resource_url etc.),
+		// que é o que a tabela lê e o que syncOptionsStrFromList normaliza.
+		const draftRow = toDraftList([normalized])[0] ?? normalized;
 		setOptionsList((prev) => {
 			const next = [...prev];
 			if (optionEditingIndex !== null && optionEditingIndex >= 0 && optionEditingIndex < prev.length) {
-				next[optionEditingIndex] = normalized;
+				next[optionEditingIndex] = draftRow;
 			} else {
-				next.push(normalized);
+				next.push(draftRow);
 			}
 			syncOptionsStrFromList(next);
 			return next;
@@ -490,7 +525,7 @@ export default function ListaQuestoes() {
 		try {
 			const parsed = JSON.parse(optionsStr);
 			if (!Array.isArray(parsed)) throw new Error("Options must be an array");
-			return parsed;
+			return toDraftList(parsed).map(normalizeDraft).filter((opt) => Object.keys(opt).length > 0);
 		} catch (err: any) {
 			showDialog(
 				t("dlg.attention"),
@@ -702,8 +737,8 @@ export default function ListaQuestoes() {
 				</div>
 
 				<div className="br-card">
-					<div className="card-content overflow-x-auto -mx-4 sm:mx-0">
-						<table className="br-table min-w-full divide-y divide-gray-300 bg-white">
+					<div className="card-content max-w-full overflow-x-auto">
+						<table className="br-table min-w-[1100px] w-full divide-y divide-gray-300 bg-white">
 							<thead className="table-header">
 								<tr>
 									<th className="py-1 px-4 border-b text-left">{t("questions.one")}</th>
@@ -712,7 +747,7 @@ export default function ListaQuestoes() {
 									<th className="py-1 px-4 border-b text-left">{t("questions.criticy")}</th>
 									<th className="py-1 px-4 border-b">{t("questions.version")}</th>
 									<th className="py-1 px-4 border-b">{t("questions.update")}</th>
-									<th className="py-1 px-4 border-b text-center">{t("questions.actions")}</th>
+									<th className="sticky right-0 z-20 bg-white py-1 px-4 border-b text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("questions.actions")}</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-gray-200 bg-white">
@@ -755,7 +790,7 @@ export default function ListaQuestoes() {
 													minute: "2-digit",
 												})}
 										</td>
-										<td className="py-1 px-4">
+										<td className="sticky right-0 z-10 bg-white py-1 px-4 shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 											<div className="flex items-center">
 												<button
 													className="br-button circle"
@@ -814,7 +849,9 @@ export default function ListaQuestoes() {
 							<div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 flex-1 overflow-y-auto pr-2">
 								<div className="md:col-span-1">
 									<label className="block mb-1">
-										{t("sessions.one")}<b className="text-red"> *</b>
+										{t("sessions.one")}
+										<HelpTooltip text={t("questions.session.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<select
 										name="session_id"
@@ -834,7 +871,9 @@ export default function ListaQuestoes() {
 
 								<div className="col-span-1">
 									<label className="block mb-1">
-										{t("sessions.code")}<b className="text-red"> *</b>
+										{t("sessions.code")}
+										<HelpTooltip text={t("questions.code.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<input
 										type="text"
@@ -848,7 +887,9 @@ export default function ListaQuestoes() {
 
 								<div>
 									<label className="block mb-1">
-										{t("questions.type")}<b className="text-red"> *</b>
+										{t("questions.type")}
+										<HelpTooltip text={t("questions.type.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<select
 										name="type"
@@ -866,7 +907,9 @@ export default function ListaQuestoes() {
 
 								<div>
 									<label className="block mb-1">
-										{t("questions.weight")}<b className="text-red"> *</b>
+										{t("questions.weight")}
+										<HelpTooltip text={t("questions.weight.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<input
 										type="number"
@@ -882,6 +925,7 @@ export default function ListaQuestoes() {
 								<div>
 									<label className="block mb-1">
 										{t("questions.order") ?? "Ordem"}
+										<HelpTooltip text={t("questions.order.help")} />
 									</label>
 									<input
 										type="number"
@@ -896,7 +940,9 @@ export default function ListaQuestoes() {
 
 								<div className="md:col-span-2">
 									<label className="block mb-1">
-										{t("questions.one")}<b className="text-red"> *</b>
+										{t("questions.one")}
+										<HelpTooltip text={t("questions.question_text.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<input
 										type="text"
@@ -910,7 +956,10 @@ export default function ListaQuestoes() {
 
 								{/* ATORES */}
 								<div className="md:col-span-3">
-									<label className="block mb-1 font-semibold">{t("questions.actors_title_label")}</label>
+									<label className="block mb-1 font-semibold">
+										{t("questions.actors_title_label")}
+										<HelpTooltip text={t("questions.actors.help")} />
+									</label>
 									<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 p-3 border rounded-md">
 										{actorChoices.length ? (
 											actorChoices.map((actor) => {
@@ -937,7 +986,10 @@ export default function ListaQuestoes() {
 								</div>
 
 								<div className="col-span-1">
-									<label className="block mb-1">{t("questions.criticy")}</label>
+									<label className="block mb-1">
+										{t("questions.criticy")}
+										<HelpTooltip text={t("questions.criticy.help")} />
+									</label>
 									<div className="br-checkbox">
 										<input className="h-checkbox" id="is_critical" type="checkbox" name="is_critical" checked={!!form.is_critical} onChange={onChange} disabled={isReadOnlyModal} />
 										<label htmlFor="is_critical">{t("common.yes")}</label>
@@ -945,7 +997,10 @@ export default function ListaQuestoes() {
 								</div>
 
 								<div className="col-span-1">
-									<label className="block mb-1">{t("questions.active")}</label>
+									<label className="block mb-1">
+										{t("questions.active")}
+										<HelpTooltip text={t("questions.active.help")} />
+									</label>
 									<div className="br-checkbox">
 										<input className="h-checkbox" id="active" type="checkbox" name="active" checked={!!form.active} onChange={onChange} disabled={isReadOnlyModal} />
 										<label htmlFor="active">{t("common.yes")}</label>
@@ -953,7 +1008,10 @@ export default function ListaQuestoes() {
 								</div>
 
 								<div className="col-span-1">
-									<label className="block mb-1">{t("questions.conditional")}</label>
+									<label className="block mb-1">
+										{t("questions.conditional")}
+										<HelpTooltip text={t("questions.conditional.help")} />
+									</label>
 									<div className="br-checkbox">
 										<input className="h-checkbox" id="conditional" type="checkbox" name="conditional" checked={isConditional} onChange={onChangeConditional} disabled={isReadOnlyModal} />
 										<label htmlFor="conditional">{t("common.yes")}</label>
@@ -962,7 +1020,9 @@ export default function ListaQuestoes() {
 
 								{isConditional && <div className="col-span-1">
 									<label className="block mb-1">
-										{t("questions.conditional_field")} <b className="text-red"> *</b>
+										{t("questions.conditional_field")}
+										<HelpTooltip text={t("questions.conditional_field.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<input
 										type="text"
@@ -976,7 +1036,9 @@ export default function ListaQuestoes() {
 
 								{isConditional && <div className="col-span-1">
 									<label className="block mb-1">
-										{t("questions.conditional_value")} <b className="text-red"> *</b>
+										{t("questions.conditional_value")}
+										<HelpTooltip text={t("questions.conditional_value.help")} />
+										<b className="text-red"> *</b>
 									</label>
 									<input
 										type="text"
@@ -991,8 +1053,11 @@ export default function ListaQuestoes() {
 								<div className="md:col-span-3">
 									<div className="flex items-center justify-between mb-1">
 										<div>
-											<label className="block mb-0.5 font-semibold">{t("questions.options")}</label>
-											<small className="opacity-70">[{`{ value, text, score|points, trigger }`}]</small>
+											<label className="block mb-0.5 font-semibold">
+												{t("questions.options")}
+												<HelpTooltip text={t("questions.options.help")} />
+											</label>
+											<small className="opacity-70">[{`{ value, text, points, trigger_if_selected }`}]</small>
 										</div>
 										<div className="flex gap-2">
 											<button
@@ -1004,6 +1069,7 @@ export default function ListaQuestoes() {
 													? t("questions.options_json.hide")
 													: t("questions.options_json.show")}
 											</button>
+											<HelpTooltip text={t("questions.options_json.help")} />
 											<button
 												type="button"
 												className="br-button "
@@ -1018,14 +1084,14 @@ export default function ListaQuestoes() {
 										<div className="text-red-600 text-xs mb-2">{optionsError}</div>
 									)}
 									<div className="border border-gray-200 rounded-md overflow-auto max-h-80 bg-white">
-										<table className="br-table w-full text-sm">
+										<table className="br-table min-w-[760px] w-full text-sm">
 											<thead>
 												<tr>
 													<th className="px-3 py-2 text-left">{t("questions.options.table.text")}</th>
 													<th className="px-3 py-2 text-left">{t("questions.options.table.value")}</th>
 													<th className="px-3 py-2 text-left">{t("questions.options.table.points")}</th>
 													<th className="px-3 py-2 text-left">{t("questions.options.table.trigger")}</th>
-													<th className="px-3 py-2 text-left">{t("questions.options.table.actions")}</th>
+													<th className="sticky right-0 z-20 bg-white px-3 py-2 text-left shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("questions.options.table.actions")}</th>
 												</tr>
 											</thead>
 											<tbody>
@@ -1035,20 +1101,32 @@ export default function ListaQuestoes() {
 															<div className="font-semibold truncate max-w-[280px]" title={opt.text}>
 																{opt.text || "-"}
 															</div>
+															{opt.resource_url && (
+																<SafeLink
+																	url={opt.resource_url}
+																	className="text-xs text-[#1451B4] underline"
+																	title={opt.resource_url}
+																>
+																	<i className="fas fa-external-link-alt mr-1" aria-hidden="true"></i>
+																	{opt.resource_text || opt.resource_url}
+																</SafeLink>
+															)}
 														</td>
 														<td className="px-3 py-2">{opt.value || "-"}</td>
 														<td className="px-3 py-2">
 															<div className="flex flex-col text-xs gap-1">
-																{opt.score !== undefined && opt.score !== "" && <span>score: {opt.score}</span>}
-																{opt.points !== undefined && opt.points !== "" && <span>points: {opt.points}</span>}
-																{opt.points_per_selection !== undefined && opt.points_per_selection !== "" && <span>pps: {opt.points_per_selection}</span>}
-																{!opt.score && !opt.points && !opt.points_per_selection && <span>-</span>}
+																{opt.points !== undefined && opt.points !== "" ? <span>{opt.points}</span> : <span>-</span>}
 															</div>
 														</td>
 														<td className="px-3 py-2 text-xs">
-															{opt.trigger || opt.trigger_if_selected || "-"}
+															{opt.trigger_if_selected
+																? t(
+																	TRIGGER_OPTIONS.find((trigger) => trigger.value === opt.trigger_if_selected)?.labelKey ??
+																	"questions.options.trigger.none"
+																)
+																: "-"}
 														</td>
-														<td className="px-3 py-2">
+														<td className="sticky right-0 z-10 bg-white px-3 py-2 shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 															<div className="flex gap-2">
 																<button
 																	type="button"
@@ -1090,34 +1168,29 @@ export default function ListaQuestoes() {
 												onChange={(e) => onChangeOptions(e.target.value)}
 												className="br-textarea"
 												rows={8}
-												placeholder='[{"value":"sim","text":"Sim","score":1}]'
+												placeholder='[{"value":"sim","text":"Sim","points":1,"trigger_if_selected":""}]'
 												readOnly={isReadOnlyModal}
 												disabled={isReadOnlyModal}
 											/>
-											<p className="text-xs text-gray-500 mt-1">
-												O envio usa este campo de JSON. Editar aqui também atualiza a tabela.
-											</p>
+											<div className="mt-1">
+												<HelpTooltip text={t("questions.options_json.help")} className="ml-0" />
+											</div>
 										</div>
 									)}
 								</div>
 
 							</div>
 
-							<div className="flex flex-col sm:flex-row justify-end gap-2 pt-4 border-t flex-shrink-0">
+							<div className="flex flex-col sm:flex-row sm:items-center justify-end gap-2 pt-4 border-t flex-shrink-0">
+								{!isReadOnlyModal && editing && (
+									<p className="text-xs text-gray-500 sm:mr-auto">{t("questions.version_note")}</p>
+								)}
 								<button
 									className="br-button secondary w-full sm:w-auto justify-center"
 									onClick={() => closeModal()}
 								>
 									{isReadOnlyModal ? (t("common.close") ?? "Fechar") : (t("common.cancel") ?? "Cancelar")}
 								</button>
-								{!isReadOnlyModal && editing && (
-									<button
-										className="br-button primary w-full sm:w-auto justify-center"
-										onClick={() => save(true)}
-									>
-										{t("common.save_version")}
-									</button>
-								)}
 								{!isReadOnlyModal && (
 									<button
 										className="br-button primary"
@@ -1136,7 +1209,7 @@ export default function ListaQuestoes() {
 						style={{ zIndex: 9998, backgroundColor: "rgba(0, 0, 0, 0.45)" }}
 						className="fixed inset-0 flex items-center justify-center"
 					>
-						<div className="bg-white rounded-lg shadow-xl w-[760px] max-h-[80vh] overflow-y-auto p-5  flex flex-col gap-3">
+						<div className="bg-white rounded-lg shadow-xl w-[760px] max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto p-5  flex flex-col gap-3">
 							<div className="flex items-start justify-between">
 								<div>
 									<h3 className="text-lg font-semibold">
@@ -1151,15 +1224,15 @@ export default function ListaQuestoes() {
 								</button>
 							</div>
 
-							<div className="border border-gray-100 rounded-md overflow-hidden">
-								<table className="br-table w-full text-sm">
+							<div className="border border-gray-100 rounded-md max-w-full overflow-x-auto">
+								<table className="br-table min-w-[760px] w-full text-sm">
 									<thead>
 										<tr>
 											<th className="px-3 py-2 text-left w-24">Versão</th>
 											<th className="px-3 py-2 text-left">{t("questions.update")}</th>
 											<th className="px-3 py-2 text-left">{t("sessions.one")}</th>
 											<th className="px-3 py-2 text-left">{t("questions.one")}</th>
-											<th className="px-3 py-2 text-left text-center w-24">{t("questions.actions")}</th>
+											<th className="sticky right-0 z-20 bg-white px-3 py-2 text-center w-24 shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("questions.actions")}</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -1189,7 +1262,7 @@ export default function ListaQuestoes() {
 												<td className="px-3 py-2 text-sm max-w-[320px] truncate" title={v.text}>
 													{v.text}
 												</td>
-												<td className="px-3 py-2 text-center">
+												<td className="sticky right-0 z-10 bg-white px-3 py-2 text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 													<button
 														className="br-button circle"
 														onClick={() => openVersionAsReadOnly(v)}
@@ -1219,13 +1292,13 @@ export default function ListaQuestoes() {
 						style={{ zIndex: 10000, backgroundColor: "rgba(0, 0, 0, 0.35)" }}
 						className="fixed inset-0 flex items-center justify-center"
 					>
-						<div className="bg-white rounded-lg shadow-xl w-[720px] max-h-[80vh] overflow-y-auto p-4 border border-gray-200">
+						<div className="bg-white rounded-lg shadow-xl w-[720px] max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto p-4 border border-gray-200">
 							<div className="flex items-start justify-between mb-3">
 								<div>
 									<h3 className="text-lg font-semibold">
 										{optionEditingIndex !== null ? t("questions.options.edit") : t("questions.options.new")}
+										<HelpTooltip text={t("questions.options.helper")} />
 									</h3>
-									<p className="text-xs text-gray-500">{t("questions.options.helper")}</p>
 								</div>
 								<button className="br-button circle small" onClick={closeOptionModal}>
 									<i className="fas fa-times"></i>
@@ -1233,73 +1306,66 @@ export default function ListaQuestoes() {
 							</div>
 
 							<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.value.label")}</label>
-									<input
-										className="br-input w-full"
-										value={optionDraft.value ?? ""}
-										onChange={(e) => setOptionDraft((prev) => ({ ...prev, value: e.target.value }))}
-										placeholder="value"
-									/>
-								</div>
-								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.text.label")}</label>
+								<div className="md:col-span-2">
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.text.label")}
+										<HelpTooltip text={t("questions.options.text.help")} />
+									</label>
 									<input
 										className="br-input w-full"
 										value={optionDraft.text ?? ""}
 										onChange={(e) => setOptionDraft((prev) => ({ ...prev, text: e.target.value }))}
-										placeholder="text"
-									/>
-								</div>
-								<div className="grid grid-cols-2 gap-2">
-									<div>
-										<label className="block text-sm font-medium mb-1">{t("questions.options.score.label")}</label>
-										<input
-											className="br-input w-full"
-											value={optionDraft.score ?? ""}
-											onChange={(e) => setOptionDraft((prev) => ({ ...prev, score: e.target.value }))}
-											placeholder="score"
-										/>
-									</div>
-									<div>
-										<label className="block text-sm font-medium mb-1">{t("questions.options.points.label")}</label>
-										<input
-											className="br-input w-full"
-											value={optionDraft.points ?? ""}
-											onChange={(e) => setOptionDraft((prev) => ({ ...prev, points: e.target.value }))}
-											placeholder="points"
-										/>
-									</div>
-									<div className="md:col-span-2">
-										<label className="block text-sm font-medium mb-1">{t("questions.options.points_per_selection.label")}</label>
-										<input
-											className="br-input w-full"
-											value={optionDraft.points_per_selection ?? ""}
-											onChange={(e) => setOptionDraft((prev) => ({ ...prev, points_per_selection: e.target.value }))}
-											placeholder="points_per_selection"
-										/>
-									</div>
-								</div>
-								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.trigger.label")}</label>
-									<input
-										className="br-input w-full"
-										value={optionDraft.trigger ?? ""}
-										onChange={(e) => setOptionDraft((prev) => ({ ...prev, trigger: e.target.value }))}
-										placeholder="trigger"
+										placeholder={t("questions.options.text.label")}
 									/>
 								</div>
 								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.trigger_if_selected.label")}</label>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.value.label")}
+										<HelpTooltip text={t("questions.options.value.help")} />
+									</label>
 									<input
 										className="br-input w-full"
-										value={optionDraft.trigger_if_selected ?? ""}
-										onChange={(e) => setOptionDraft((prev) => ({ ...prev, trigger_if_selected: e.target.value }))}
-										placeholder="trigger_if_selected"
+										value={optionDraft.value ?? ""}
+										onChange={(e) => setOptionDraft((prev) => ({ ...prev, value: e.target.value }))}
+										placeholder="gerado automaticamente"
+									/>
+								</div>
+								<div>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.points.label")}
+										<HelpTooltip text={t("questions.options.points.help")} />
+									</label>
+									<input
+										type="number"
+										step="0.01"
+										className="br-input w-full"
+										value={optionDraft.points ?? ""}
+										onChange={(e) => setOptionDraft((prev) => ({ ...prev, points: e.target.value }))}
+										placeholder="0"
 									/>
 								</div>
 								<div className="md:col-span-2">
-									<label className="block text-sm font-medium mb-1">{t("questions.options.best_practice_description.label")}</label>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.trigger_if_selected.label")}
+										<HelpTooltip text={t("questions.options.trigger_if_selected.help")} />
+									</label>
+									<select
+										className="br-input w-full"
+										value={optionDraft.trigger_if_selected ?? ""}
+										onChange={(e) => setOptionDraft((prev) => ({ ...prev, trigger_if_selected: e.target.value }))}
+									>
+										{TRIGGER_OPTIONS.map((option) => (
+											<option key={option.value || "none"} value={option.value}>
+												{t(option.labelKey)}
+											</option>
+										))}
+									</select>
+								</div>
+								<div className="md:col-span-2">
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.best_practice_description.label")}
+										<HelpTooltip text={t("questions.options.best_practice_description.help")} />
+									</label>
 									<textarea
 										className="br-textarea"
 										rows={3}
@@ -1308,28 +1374,11 @@ export default function ListaQuestoes() {
 										placeholder="best_practice_description"
 									/>
 								</div>
-								<div className="md:col-span-2">
-									<label className="block text-sm font-medium mb-1">{t("questions.options.recommendation_if_chosen_and_suboptimal.label")}</label>
-									<textarea
-										className="br-textarea"
-										rows={3}
-										value={optionDraft.recommendation_if_chosen_and_suboptimal ?? ""}
-										onChange={(e) => setOptionDraft((prev) => ({ ...prev, recommendation_if_chosen_and_suboptimal: e.target.value }))}
-										placeholder="recommendation_if_chosen_and_suboptimal"
-									/>
-								</div>
 								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.reason_if_negative.label")}</label>
-									<textarea
-										className="br-textarea"
-										rows={2}
-										value={optionDraft.reason_if_negative ?? ""}
-										onChange={(e) => setOptionDraft((prev) => ({ ...prev, reason_if_negative: e.target.value }))}
-										placeholder="reason_if_negative"
-									/>
-								</div>
-								<div>
-									<label className="block text-sm font-medium mb-1">{t("questions.options.reason_if_selected.label")}</label>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.reason_if_selected.label")}
+										<HelpTooltip text={t("questions.options.reason_if_selected.help")} />
+									</label>
 									<textarea
 										className="br-textarea"
 										rows={2}
@@ -1338,14 +1387,43 @@ export default function ListaQuestoes() {
 										placeholder="reason_if_selected"
 									/>
 								</div>
-								<div className="md:col-span-2">
-									<label className="block text-sm font-medium mb-1">{t("questions.options.recommendation_if_selected.label")}</label>
+								<div>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.recommendation_if_selected.label")}
+										<HelpTooltip text={t("questions.options.recommendation_if_selected.help")} />
+									</label>
 									<textarea
 										className="br-textarea"
 										rows={2}
 										value={optionDraft.recommendation_if_selected ?? ""}
 										onChange={(e) => setOptionDraft((prev) => ({ ...prev, recommendation_if_selected: e.target.value }))}
 										placeholder="recommendation_if_selected"
+									/>
+								</div>
+								<div>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.resource_text.label")}
+										<HelpTooltip text={t("questions.options.resource_text.help")} />
+									</label>
+									<input
+										type="text"
+										className="br-input w-full"
+										value={optionDraft.resource_text ?? ""}
+										onChange={(e) => setOptionDraft((prev) => ({ ...prev, resource_text: e.target.value }))}
+										placeholder="resource.text"
+									/>
+								</div>
+								<div>
+									<label className="block text-sm font-medium mb-1">
+										{t("questions.options.resource_url.label")}
+										<HelpTooltip text={t("questions.options.resource_url.help")} />
+									</label>
+									<input
+										type="url"
+										className="br-input w-full"
+										value={optionDraft.resource_url ?? ""}
+										onChange={(e) => setOptionDraft((prev) => ({ ...prev, resource_url: e.target.value }))}
+										placeholder="https://"
 									/>
 								</div>
 							</div>

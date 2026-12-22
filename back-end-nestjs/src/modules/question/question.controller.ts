@@ -12,7 +12,7 @@ import {
 import { QuestionService } from './question.service';
 import { CreateQuestionDto } from './dto/create-question.dto';
 import { UpdateQuestionDto } from './dto/update-question.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagger/responses/errors';
 import { fullQuestionSchema, QuestionCreateSuccess, QuestionDeleteSuccess, QuestionGetMultipleSuccess, QuestionGetMultipleWithSessionSuccess, QuestionGetSingleSuccess, QuestionNotFoundError, QuestionPutSuccess } from 'src/shared/config/swagger/responses/questions';
@@ -20,7 +20,7 @@ import { fullQuestionSchema, QuestionCreateSuccess, QuestionDeleteSuccess, Quest
 @ApiBearerAuth("JWT-auth")
 @ApiUnauthorizedResponse(UnauthorizedError)
 @ApiInternalServerErrorResponse(InternalServerError)
-@UseGuards(JwtAuthGuard)
+@UseGuards(AdminGuard)
 @Controller('questions')
 export class QuestionController {
   constructor(private service: QuestionService) { }

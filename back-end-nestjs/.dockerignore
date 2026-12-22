@@ -6,3 +6,4 @@ out
 coverage
 .vscode
 .DS_Store
+.env*

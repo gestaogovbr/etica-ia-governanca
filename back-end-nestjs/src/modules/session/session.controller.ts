@@ -13,7 +13,7 @@ import {
 import { SessionService } from './session.service';
 import { CreateSessionDto } from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import type { Request } from 'express';
 import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagger/responses/errors';
@@ -23,7 +23,7 @@ import { SessionConflictError, SessionCreateSuccess, SessionDeleteSuccess, Sessi
 @ApiBearerAuth("JWT-auth")
 @ApiInternalServerErrorResponse(InternalServerError)
 @ApiUnauthorizedResponse(UnauthorizedError)
-@UseGuards(JwtAuthGuard)
+@UseGuards(AdminGuard)
 @Controller('sessions')
 export class SessionController {
   constructor(private service: SessionService) {}

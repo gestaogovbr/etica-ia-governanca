@@ -96,7 +96,7 @@ export function LanguageButton({
 						<button
 							key={l.code}
 							onClick={() => { onChange(l.code); setOpen(false); }}
-							className="w-full px-3 py-2 flex items-center gap-2 hover:bg-gray-100 text-left"
+							className="aie-menu-item gap-2 hover:bg-gray-100"
 						>
 							<img src={l.flag} alt={l.name} width={22} height={16} style={{ borderRadius: 4 }} />
 							<span className="text-sm">{l.name}</span>

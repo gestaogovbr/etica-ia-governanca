@@ -16,7 +16,7 @@ const rawProject = {
 
 const extraFieldsForProject = {
     is_owner: { type: "boolean" },
-    last_pretraigem_level: { type: "string", nullable: true },
+    last_pretriagem_level: { type: "string", nullable: true },
     last_pretriagem_score: { type: "number", nullable: true },
     responses_count: { type: "number" },
     responsible: { type: "string" },
@@ -92,8 +92,18 @@ const ProjectDeleteSuccess = {
 const rawProjectShare = {
     id: { type: "number" },
     social_number: { type: "string" },
+    active: { type: "boolean" },
     date_created: { type: "string", format: "date-time" },
-    date_updated: { type: "string", format: "date-time" }
+    date_updated: { type: "string", format: "date-time" },
+    // Usuario conhecido vinculado ao identificador (e-mail ou CPF gov.br); null antes do vinculo.
+    user: {
+        type: "object",
+        nullable: true,
+        properties: {
+            name: { type: "string", nullable: true },
+            email: { type: "string", nullable: true }
+        }
+    }
 }
 
 const ProjectShareCreateSuccess = {

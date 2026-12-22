@@ -1,43 +1,160 @@
-x-app-image-tag: &app_image_tag mgi-aie:latest
+# Ambiente de DESENVOLVIMENTO local do backend AIE: Postgres + migracoes + API.
+#
+# Nada aqui e usado em producao. Producao e construida pelo pipeline do GitLab
+# (ultimo estagio do Dockerfile, "prod") e implantada pelo chart em deploy/helm
+# via ArgoCD; o banco la e um servico externo.
+#
+# Uso:
+#   docker compose up -d --build
+#   docker compose logs -f
+#   docker compose down
+#
+# Tudo tem default: subir nao exige criar nenhum arquivo .env. Para ajustar algo,
+# crie um .env neste diretorio (ja ignorado pelo git) sobrescrevendo as chaves
+# abaixo. Ver .env.example.
+
+name: aie-backend-dev
+
+# ---------------------------------------------------------------------------
+# Variaveis compartilhadas entre a API e o job de migracao: as duas precisam
+# apontar para o mesmo banco e usar o mesmo segredo.
+# ---------------------------------------------------------------------------
+x-backend-env: &backend-env
+  # ATENCAO: "dev", nao "development". Em src/shared/config/database/database.module.ts
+  # o valor exato "development" liga o synchronize do TypeORM, que alteraria o
+  # schema por conta propria e brigaria com as migracoes. Aqui as migracoes sao a
+  # unica fonte da verdade, igual a producao. O log de SQL fica por conta de
+  # TYPEORM_LOGGING, abaixo.
+  NODE_ENV: dev
+  PORT: "8080"
+
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-aie}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aie}
+  POSTGRES_DB: ${POSTGRES_DB:-aie}
+  TYPEORM_LOGGING: ${TYPEORM_LOGGING:-false}
+
+  # Segredo de brincadeira, valido so em localhost. Producao recebe o dele pela
+  # Secret do Kubernetes (deploy/helm/templates/db-secrets.yaml).
+  JWT_SECRET: ${JWT_SECRET:-dev-only-secret-trocar-fora-do-localhost}
+  JWT_EXPIRES_IN_SECONDS: ${JWT_EXPIRES_IN_SECONDS:-28800}
+
+  # Vazio de proposito: o proxy do frontend serve SPA e API no mesmo origin
+  # (http://localhost:8080), entao nao existe requisicao cross-origin para
+  # liberar. Preencha somente se for consumir a API de outra origem.
+  CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
+
+  # Administrador inicial. dev/migrate.sh deriva o hash bcrypt de
+  # DEV_ADMIN_PASSWORD e exporta DEFAULT_ADMIN_PASSWORD_HASH, que e o que a
+  # migracao SeedDefaultAdministrator le. Ninguem gera hash a mao.
+  DEV_ADMIN_PASSWORD: ${DEV_ADMIN_PASSWORD:-Admin@123}
+  DEFAULT_ADMIN_EMAIL: ${DEV_ADMIN_EMAIL:-admin@aie.local}
+  DEFAULT_ADMIN_NAME: ${DEV_ADMIN_NAME:-Administrador Local}
+  DEFAULT_ADMIN_POSITION: Administrador
+  DEFAULT_ADMIN_ACTIVE: "true"
+
+  # gov.br nao funciona em localhost (exige credenciais e redirect_uri
+  # homologados). O servico sobe sem isso: use o login de administrador.
+  # Se um dia tiver credenciais de homologacao, defina-as no .env local.
+  GOVBR_CLIENT_ID: ${GOVBR_CLIENT_ID:-}
+  GOVBR_CLIENT_SECRET: ${GOVBR_CLIENT_SECRET:-}
+
+x-api-build: &api-build
+  context: .
+  dockerfile: Dockerfile
+  target: dev
+  args:
+    # harbor.sisp.gov.br so resolve dentro da rede do governo; em qualquer outra
+    # maquina usamos a imagem publica equivalente.
+    NODE_IMAGE: ${NODE_IMAGE:-node:26-alpine}
 
 services:
-
-  nest:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: prod
-
-    volumes:
-      - .:/app
-      - /app/node_modules
-
-    env_file:
-      - ${LOCAL_ENV_FILE:-../.env.production}
-
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
+  # -------------------------------------------------------------------------
+  # Banco de dados, ja provisionado: usuario, senha e database criados pela
+  # propria imagem na primeira subida. A extensao uuid-ossp e criada pela
+  # primeira migracao (CreateInitialTables), e POSTGRES_USER e superusuario,
+  # entao nao ha nada a preparar a mao.
+  # -------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: aie-dev-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aie}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aie}
+      POSTGRES_DB: ${POSTGRES_DB:-aie}
+      # Acelera o fsync em dev; nao use isso em nada que importe.
+      PGDATA: /var/lib/postgresql/data/pgdata
     ports:
-      - "8080:8080"
-
+      # 5433 no host de proposito: evita colidir com qualquer Postgres local ou
+      # de outro projeto que já ocupe a 5432. Dentro da rede do compose a porta
+      # continua sendo 5432 (POSTGRES_HOST=db).
+      - "${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # O gate do "primeira subida": migrate so comeca quando o banco aceita
+      # conexao de verdade, nao quando o container apenas existe.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aie} -d ${POSTGRES_DB:-aie} -q"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
     restart: unless-stopped
 
-    command: node dist/main.js
-
- 
-  nest-local:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: dev
-    
-    ports:
-      - "8080:8080"
+  # -------------------------------------------------------------------------
+  # Job de inicializacao, roda ate o fim e sai. Sincroniza dependencias,
+  # compila e aplica as migracoes pendentes (as 27, incluindo as que semeiam o
+  # questionario AIE e o administrador). Idempotente: em toda subida aplica
+  # apenas o que falta, entao migracao nova entra sozinha na proxima subida.
+  # -------------------------------------------------------------------------
+  migrate:
+    build: *api-build
+    image: aie-backend-dev:latest
+    container_name: aie-dev-migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-env
     volumes:
       - .:/app
-      - /app/node_modules
-    env_file:
-      - ${LOCAL_ENV_FILE:-../.env.local}
-      
-    command: npm run start:dev
+      - api-node-modules:/app/node_modules
+    entrypoint: ["sh", "/app/dev/migrate.sh"]
+    restart: "no"
+
+  # -------------------------------------------------------------------------
+  # API NestJS em watch mode. Sobe somente depois que migrate termina com
+  # sucesso, entao nunca encontra um banco pela metade.
+  # -------------------------------------------------------------------------
+  api:
+    build: *api-build
+    image: aie-backend-dev:latest
+    container_name: aie-dev-api
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment: *backend-env
+    ports:
+      # 8081 porque a 8080 do host pertence ao proxy do frontend, que e a porta
+      # pela qual a aplicacao e usada. Esta aqui e o acesso direto a API
+      # (Swagger em http://localhost:8081/api/docs).
+      - "${API_HOST_PORT:-8081}:8080"
+    volumes:
+      - .:/app
+      - api-node-modules:/app/node_modules
+    command: ["npm", "run", "start:dev"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  # Nomes qualificados pelo project name (aie-backend-dev_*), sem chance de
+  # esbarrar nos volumes de outros projetos da maquina.
+  db-data:
+  api-node-modules:

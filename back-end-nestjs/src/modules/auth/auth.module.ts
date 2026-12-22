@@ -6,22 +6,21 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { Administrador } from './entities/administrador.entity';
 import { JwtStrategy } from './jwt.strategy';
-import { LogsModule } from '../logs/logs.module'; // << aqui
+import { AdminGuard } from './admin.guard';
+import { LogsModule } from '../logs/logs.module';
+import { buildJwtModuleOptions } from './jwt.config';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Administrador]),
     JwtModule.registerAsync({
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: 86400 },
-      }),
+      useFactory: buildJwtModuleOptions,
       inject: [ConfigService],
     }),
     LogsModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService],
+  providers: [AuthService, JwtStrategy, AdminGuard],
+  exports: [AuthService, AdminGuard],
 })
 export class AuthModule {}

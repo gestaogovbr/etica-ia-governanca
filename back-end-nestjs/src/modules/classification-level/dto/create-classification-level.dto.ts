@@ -1,6 +1,18 @@
-import { IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateClassificationLevelDto {
+  @IsOptional()
+  @IsInt()
+  classification_profile_id?: number | null;
+
   @IsString()
   @MaxLength(60)
   level_key: string;
@@ -33,4 +45,9 @@ export class CreateClassificationLevelDto {
   @IsOptional()
   @IsNumber()
   critical_trigger_threshold?: number | null;
+
+  // Reativacao de nivel removido (exclusao logica). `version` nunca e aceito do cliente.
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }

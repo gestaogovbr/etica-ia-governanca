@@ -11,7 +11,10 @@ export class ClassificationLevel {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ length: 60, unique: true })
+  @Column({ type: 'int', nullable: true })
+  classification_profile_id: number | null;
+
+  @Column({ length: 60 })
   level_key: string;
 
   @Column({ type: 'int', default: 0 })
@@ -37,6 +40,14 @@ export class ClassificationLevel {
 
   @Column('int', { nullable: true })
   critical_trigger_threshold: number | null;
+
+  // Versao atual; a anterior fica em classification_levels_versions a cada alteracao.
+  @Column({ type: 'integer', default: 1 })
+  version: number;
+
+  // Exclusao logica (DELETE marca inativo; reativavel por PUT).
+  @Column({ default: true })
+  active: boolean;
 
   @CreateDateColumn({ type: 'timestamp' })
   date_created: Date;

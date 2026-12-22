@@ -1,6 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import {
+  normalizeShareIdentifier,
+  userShareIdentifiers,
+} from '../../shared/utils/share-identifier';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import {
+  Brackets,
+  In,
+  ObjectLiteral,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { Project } from '../project/entities/project.entity';
 import { Response } from '../response/entities/response.entity';
 import { ResponseAnswer } from '../response/entities/response-answer.entity';
@@ -32,14 +42,26 @@ export class DashboardService {
     @InjectRepository(Result) private readonly resultRepo: Repository<Result>,
   ) {}
 
-  async getDashboard() {
-    const baseResponseQuery = this.responseRepo
-      .createQueryBuilder('response')
-      .leftJoin('response.project', 'project')
-      .where('project.active = :active', { active: true });
+  async getDashboard(user?: any) {
+    const baseResponseQuery = this.applyProjectScope(
+      this.responseRepo
+        .createQueryBuilder('response')
+        .leftJoin('response.project', 'project')
+        .leftJoin('project.shares', 'share', 'share.active = :shareActive', {
+          shareActive: true,
+        }),
+      user,
+    );
 
     const [totalProjects, totalResponses, finishedResponses] = await Promise.all([
-      this.projectRepo.count({ where: { active: true } }),
+      this.applyProjectScope(
+        this.projectRepo
+          .createQueryBuilder('project')
+          .leftJoin('project.shares', 'share', 'share.active = :shareActive', {
+          shareActive: true,
+        }),
+        user,
+      ).getCount(),
       baseResponseQuery.getCount(),
       baseResponseQuery
         .clone()
@@ -47,10 +69,17 @@ export class DashboardService {
         .getCount(),
     ]);
 
-    const statusRaw = await this.responseRepo
-      .createQueryBuilder('response')
+    const statusRaw = await this.applyProjectScope(
+      this.responseRepo
+        .createQueryBuilder('response')
+        .leftJoin('response.project', 'project')
+        .leftJoin('project.shares', 'share', 'share.active = :shareActive', {
+          shareActive: true,
+        }),
+      user,
+    )
       .select('response.status', 'status')
-      .addSelect('COUNT(*)', 'count')
+      .addSelect('COUNT(DISTINCT response.id)', 'count')
       .groupBy('response.status')
       .getRawMany();
 
@@ -59,8 +88,8 @@ export class DashboardService {
       count: Number(item.count) || 0,
     }));
 
-    const sessionAverages = await this.buildSessionAverages();
-    const answerLeaders = await this.buildAnswerLeaders();
+    const sessionAverages = await this.buildSessionAverages(user);
+    const answerLeaders = await this.buildAnswerLeaders(user);
 
     return {
       overview: {
@@ -74,12 +103,17 @@ export class DashboardService {
     };
   }
 
-  private async buildSessionAverages(): Promise<SessionAverage[]> {
-    const results = await this.resultRepo.find({
-      select: ['summary'],
-      relations: ['project'],
-      where: { project: { active: true } },
-    });
+  private async buildSessionAverages(user?: any): Promise<SessionAverage[]> {
+    const results = await this.applyProjectScope(
+      this.resultRepo
+        .createQueryBuilder('result')
+        .innerJoin('result.project', 'project')
+        .leftJoin('project.shares', 'share', 'share.active = :shareActive', {
+          shareActive: true,
+        })
+        .select(['result.id', 'result.summary']),
+      user,
+    ).getMany();
 
     const accumulator = new Map<
       number,
@@ -121,16 +155,21 @@ export class DashboardService {
     }));
   }
 
-  private async buildAnswerLeaders(): Promise<AnswerLeader[]> {
-    const raw = await this.answerRepo
-      .createQueryBuilder('answer')
-      .innerJoin('answer.response', 'response')
-      .innerJoin('response.project', 'project')
+  private async buildAnswerLeaders(user?: any): Promise<AnswerLeader[]> {
+    const raw = await this.applyProjectScope(
+      this.answerRepo
+        .createQueryBuilder('answer')
+        .innerJoin('answer.response', 'response')
+        .innerJoin('response.project', 'project')
+        .leftJoin('project.shares', 'share', 'share.active = :shareActive', {
+          shareActive: true,
+        }),
+      user,
+    )
       .select('answer.question_id', 'question_id')
       .addSelect('answer.value', 'value')
-      .addSelect('COUNT(*)', 'count')
-      .where('answer.question_id IS NOT NULL')
-      .andWhere('project.active = :active', { active: true })
+      .addSelect('COUNT(DISTINCT answer.id)', 'count')
+      .andWhere('answer.question_id IS NOT NULL')
       .groupBy('answer.question_id')
       .addGroupBy('answer.value')
       .orderBy('answer.question_id', 'ASC')
@@ -169,5 +208,45 @@ export class DashboardService {
         count: leader.count,
       };
     });
+  }
+
+  private applyProjectScope<T extends ObjectLiteral>(
+    qb: SelectQueryBuilder<T>,
+    user?: any,
+    projectAlias = 'project',
+    shareAlias = 'share',
+  ): SelectQueryBuilder<T> {
+    qb.andWhere(`${projectAlias}.active = :active`, { active: true });
+
+    if (user?.admin) {
+      return qb;
+    }
+
+    if (!user?.id) {
+      return qb.andWhere('1 = 0');
+    }
+
+    const shareIdentifiers = this.getUserShareIdentifiers(user);
+    return qb.andWhere(
+      new Brackets((qbWhere) => {
+        qbWhere.where(`${projectAlias}.owner_id = :ownerId`, {
+          ownerId: user.id,
+        });
+        if (shareIdentifiers.length) {
+          qbWhere.orWhere(
+            `LOWER(${shareAlias}.social_number) IN (:...shareIdentifiers)`,
+            { shareIdentifiers },
+          );
+        }
+      }),
+    );
+  }
+
+  private getUserShareIdentifiers(user: any): string[] {
+    return userShareIdentifiers(user);
+  }
+
+  private normalizeShareIdentifier(value?: string | null): string {
+    return normalizeShareIdentifier(value);
   }
 }

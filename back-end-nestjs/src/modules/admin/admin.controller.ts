@@ -12,7 +12,7 @@ import {
 import { AdminService } from './admin.service';
 import { CreateAdminDto } from './dto/create-admin.dto';
 import { UpdateAdminDto } from './dto/update-admin.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { ApiBearerAuth, ApiBody, ApiConflictResponse, ApiCreatedResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { AdminConflicError, AdminConflicErrorPut, AdminCreateSuccess, AdminDeleteSuccess, AdminGetMultipleSuccess, AdminGetSingleSuccess, AdminNotFoundError, AdminNotFoundOneError, AdminUpdateSuccess, createAdminDto } from 'src/shared/config/swagger/responses/admin';
 import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagger/responses/errors';
@@ -21,7 +21,7 @@ import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagge
 @ApiBearerAuth("JWT-auth")
 @ApiUnauthorizedResponse(UnauthorizedError)
 @ApiInternalServerErrorResponse(InternalServerError)
-@UseGuards(JwtAuthGuard)
+@UseGuards(AdminGuard)
 @Controller('admin')
 export class AdminController {
   constructor(private readonly service: AdminService) { }

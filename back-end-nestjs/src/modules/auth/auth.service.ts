@@ -11,6 +11,13 @@ import { Administrador } from './entities/administrador.entity';
 import { LoginDto } from './dto/login.dto';
 import { LogsService } from '../logs/logs.service';
 import { Request } from 'express';
+import {
+  MAX_SESSION_SECONDS,
+  SessionClaims,
+  jwtExpiresInSeconds,
+  nowInSeconds,
+} from './jwt.config';
+import { AuthenticatedUser } from './jwt.strategy';
 
 @Injectable()
 export class AuthService {
@@ -20,6 +27,37 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly logs: LogsService,
   ) {}
+
+  /**
+   * Renovacao deslizante: devolve um token novo quando restar menos da metade da
+   * validade, sem ultrapassar MAX_SESSION_SECONDS contados do login (auth_time).
+   * Retorna null quando nao ha o que renovar.
+   */
+  async renewIfNeeded(
+    user: AuthenticatedUser,
+  ): Promise<{ token: string; expiresAt: string } | null> {
+    if (!user?.id || !user.exp || !user.auth_time) return null;
+
+    const now = nowInSeconds();
+    const ttl = jwtExpiresInSeconds();
+    const remaining = user.exp - now;
+    if (remaining > ttl / 2) return null;
+
+    const sessionEnd = user.auth_time + MAX_SESSION_SECONDS;
+    const expiresIn = Math.min(ttl, sessionEnd - now);
+    if (expiresIn <= remaining) return null;
+
+    const claims: SessionClaims = {
+      id: user.id,
+      admin: user.admin === true,
+      auth_time: user.auth_time,
+    };
+    const token = await this.jwt.signAsync(claims, { expiresIn });
+    return {
+      token,
+      expiresAt: new Date((now + expiresIn) * 1000).toISOString(),
+    };
+  }
 
   async login(dto: LoginDto, req: Request) {
     const ip =
@@ -43,79 +81,12 @@ export class AuthService {
 
       await this.adminRepo.update(user.id, { last_access: new Date() });
 
-      const menu_admin = [
-        {
-          icon: 'fas fa-chart-bar',
-          id: 'home',
-          name: 'sidebar.home',
-          order: 0,
-          path: '',
-        },
-        {
-          icon: 'fas fa-folder',
-          id: 'projects',
-          name: 'sidebar.projects_received',
-          order: 1,
-          path: 'projects-received',
-        },
-        {
-          icon: 'fas fa-folder',
-          id: 'my_projects',
-          name: 'sidebar.projects',
-          order: 2,
-          path: 'projects',
-        },
-        {
-          icon: 'fas fa-clipboard-check',
-          id: 'questions',
-          name: 'sidebar.questions',
-          order: 3,
-          path: 'questions',
-        },
-        {
-          icon: 'fas fa-users',
-          id: 'actors',
-          name: 'sidebar.actors',
-          order: 4,
-          path: 'actors',
-        },
-        {
-          icon: 'fas fa-clipboard-list',
-          id: 'sessions',
-          name: 'sidebar.sessions',
-          order: 5,
-          path: 'sessions',
-        },
-        {
-          icon: 'fas fa-newspaper',
-          id: 'logs',
-          name: 'sidebar.logs',
-          order: 6,
-          path: 'logs',
-        },
-        {
-          icon: 'fas fa-users',
-          id: 'users',
-          name: 'sidebar.users',
-          order: 7,
-          path: 'admins',
-        },
-        {
-          icon: 'fas fa-cog',
-          id: 'config',
-          name: 'sidebar.config',
-          order: 8,
-          path: 'config-classifications',
-        },
-      ];
-
-      const payload = {
+      // Sem dados pessoais no token: o restante e lido do banco a cada requisicao
+      // (JwtStrategy.validate). Menus sao configuracao do frontend.
+      const payload: SessionClaims = {
         id: user.id,
-        email: user.email,
-        name: user.name,
-        social_number: user.social_number,
         admin: true,
-        menu: menu_admin,
+        auth_time: nowInSeconds(),
       };
       const token = await this.jwt.signAsync(payload);
 

@@ -1,13 +1,30 @@
 "use client"
 
+// Caminho relativo: front e API compartilham o host em todos os ambientes (o ingress roteia /api
+// para o backend), entao o bundle nao carrega URL de ambiente. Para desenvolvimento local com o
+// backend em outra porta, defina NEXT_PUBLIC_API_URL (ex.: http://localhost:8080/api/) em .env.local.
+const DEFAULT_API_URL = "/api/";
+
+const normalizeBaseUrl = (baseUrl: string) =>
+	baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+
+export const buildApiUrl = (endpoint: string) => {
+	if (endpoint.startsWith("http")) return endpoint;
+
+	const baseUrl = normalizeBaseUrl(
+		process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL
+	);
+
+	return `${baseUrl}${endpoint.replace(/^\/+/, "")}`;
+};
+
 export const fetchApi = async (
 	endpoint: string,
 	metodo: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH',
 	body?: any,
 	location?: any
 ) => {
-	const url_base_api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/";
-	const url = endpoint.startsWith("http") ? endpoint : `${url_base_api}${endpoint}`;
+	const url = buildApiUrl(endpoint);
 	const token = localStorage.getItem("token") ?? "";
 
 	const headers: Record<string, string> = {
@@ -19,7 +36,7 @@ export const fetchApi = async (
 
 	const config: RequestInit = { method: metodo, headers };
 
-	if (["POST", "PUT"].includes(metodo) && body)
+	if (["POST", "PUT", "PATCH", "DELETE"].includes(metodo) && body)
 		config.body = JSON.stringify(body);
 
 	try {

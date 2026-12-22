@@ -1,16 +1,16 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
   Post,
   Query,
-  UseGuards,
+  Req,
 } from '@nestjs/common';
 import { ResponseService } from './response.service';
 import { CreateResponseDto } from './dto/create-response.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagger/responses/errors';
 import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { ResponseBadRequestError, ResponseCreateSuccess, ResponseGetMultipleSuccess, ResponseGetSingleSuccess, ResponseNotFoundError } from 'src/shared/config/swagger/responses/responses';
@@ -18,7 +18,6 @@ import { ResponseBadRequestError, ResponseCreateSuccess, ResponseGetMultipleSucc
 @ApiBearerAuth("JWT-auth")
 @ApiUnauthorizedResponse(UnauthorizedError)
 @ApiInternalServerErrorResponse(InternalServerError)
-@UseGuards(JwtAuthGuard)
 @Controller('responses')
 export class ResponseController {
   constructor(private readonly service: ResponseService) { }
@@ -28,8 +27,8 @@ export class ResponseController {
   @ApiBadRequestResponse(ResponseBadRequestError)
   @ApiNotFoundResponse({example: ResponseNotFoundError.example, description: "Project or Question not found"})
   @Post()
-  create(@Body() dto: CreateResponseDto) {
-    return this.service.create(dto);
+  create(@Body() dto: CreateResponseDto, @Req() req: any) {
+    return this.service.create(dto, req.user);
   }
 
   @ApiOperation({ summary: 'Get all responses, with optional filtering by project ID and status' })
@@ -40,6 +39,7 @@ export class ResponseController {
   findAll(
     @Query('projectId') projectId?: string,
     @Query('status') status?: string,
+    @Req() req?: any,
   ) {
     const parsedProjectId = projectId ? Number(projectId) : undefined;
     const filters = {
@@ -49,14 +49,21 @@ export class ResponseController {
           : undefined,
       status: status?.toString().toUpperCase(),
     };
-    return this.service.findAll(filters);
+    return this.service.findAll(filters, req?.user);
   }
 
   @ApiOperation({ summary: 'Get a response by its ID' })
   @ApiNotFoundResponse(ResponseNotFoundError)
   @ApiOkResponse(ResponseGetSingleSuccess)
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.findOne(id, req.user);
+  }
+
+  @ApiOperation({ summary: 'Discard an in-progress response (draft) by its ID' })
+  @ApiNotFoundResponse(ResponseNotFoundError)
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.remove(id, req.user);
   }
 }

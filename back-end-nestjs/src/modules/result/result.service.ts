@@ -1,7 +1,12 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  normalizeShareIdentifier,
+  userShareIdentifiers,
+} from '../../shared/utils/share-identifier';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Result } from './entities/result.entity';
@@ -16,10 +21,10 @@ export class ResultService {
     private readonly responseRepo: Repository<Response>,
   ) {}
 
-  async upsert(dto: UpsertResultDto) {
+  async upsert(dto: UpsertResultDto, user?: any) {
     const response = await this.responseRepo.findOne({
       where: { id: dto.response_id },
-      relations: ['project'],
+      relations: ['project', 'project.shares'],
     });
     if (!response) {
       throw new NotFoundException('response.not_found');
@@ -27,34 +32,66 @@ export class ResultService {
     if (response.project?.active === false) {
       throw new NotFoundException('project.not_found');
     }
+    this.ensureProjectAccess(response.project, user);
 
-    let entity = await this.resultRepo.findOne({
+    // Relatorio imutavel: o resumo e gravado uma unica vez (ao finalizar). Chamadas
+    // posteriores devolvem o existente sem alterar nada.
+    const existing = await this.resultRepo.findOne({
       where: { response: { id: response.id } },
       relations: ['response', 'project'],
     });
+    if (existing) return existing;
 
-    if (!entity) {
-      entity = this.resultRepo.create({
-        response,
-        project: response.project ?? null,
-        summary: dto.summary,
-      });
-    } else {
-      entity.summary = dto.summary;
-      entity.project = response.project ?? null;
-    }
-
+    const entity = this.resultRepo.create({
+      response,
+      project: response.project ?? null,
+      summary: dto.summary,
+    });
     return this.resultRepo.save(entity);
   }
 
-  async findByResponse(responseId: number) {
+  async findByResponse(responseId: number, user?: any) {
     const entity = await this.resultRepo.findOne({
       where: { response: { id: responseId } },
-      relations: ['response', 'project'],
+      relations: ['response', 'project', 'project.shares'],
     });
     if (!entity || entity.project?.active === false) {
       throw new NotFoundException('result.not_found');
     }
-    return entity;
+    this.ensureProjectAccess(entity.project, user);
+    return {
+      ...entity,
+      project: entity.project
+        ? {
+            ...entity.project,
+            shares: (entity.project.shares ?? []).filter(
+              (share: any) => share?.active !== false,
+            ),
+          }
+        : entity.project,
+    };
+  }
+
+  private ensureProjectAccess(project: any, user: any) {
+    if (user?.admin === true) return;
+    if (!project || !user?.id) throw new ForbiddenException('project.forbidden');
+    if (String(project.owner_id) === String(user.id)) return;
+
+    const shareIdentifiers = this.getUserShareIdentifiers(user);
+    const hasShare = (project.shares ?? []).some(
+      (share: any) =>
+        share?.active !== false &&
+        shareIdentifiers.includes(this.normalizeShareIdentifier(share?.social_number)),
+    );
+
+    if (!hasShare) throw new ForbiddenException('project.forbidden');
+  }
+
+  private getUserShareIdentifiers(user: any): string[] {
+    return userShareIdentifiers(user);
+  }
+
+  private normalizeShareIdentifier(value?: string | null): string {
+    return normalizeShareIdentifier(value);
   }
 }

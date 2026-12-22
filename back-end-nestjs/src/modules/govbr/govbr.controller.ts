@@ -1,81 +1,78 @@
-import { Controller, Get, Query, Res } from '@nestjs/common';
-import type { Response } from 'express';
-import { GovbrAuthorizeQueryDto } from './dto/govbr-authorize-query.dto';
+import { Controller, Get, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { GovbrCallbackDto } from './dto/govbr-callback.dto';
 import { GovbrService } from './govbr.service';
 import { ApiInternalServerErrorResponse } from '@nestjs/swagger';
 import { InternalServerError } from 'src/shared/config/swagger/responses/errors';
+import { Public } from '../auth/public.decorator';
 
+/**
+ * Login Unico gov.br por redirecionamento (roteiro oficial): a SPA navega para
+ * /govbr/authorize; o gov.br devolve o code ao callback; o backend conclui o fluxo e
+ * redireciona para a SPA. Nenhuma resposta aqui e HTML.
+ */
+@Public()
 @ApiInternalServerErrorResponse(InternalServerError)
 @Controller()
 export class GovbrController {
   constructor(private readonly service: GovbrService) {}
 
   @Get('govbr/authorize')
-  async authorize(
-    @Query() query: GovbrAuthorizeQueryDto,
-    @Res() res: Response,
-  ) {
+  async authorize(@Req() req: Request, @Res() res: Response) {
+    const origin = this.service.requestOrigin(req);
     try {
-      const url = await this.service.buildAuthorizeUrl(query.origin);
+      const url = await this.service.buildAuthorizeUrl(origin);
       return res.redirect(url);
-    } catch (err: any) {
-      const html = this.service.renderPopupClosePage(
-        this.service.getOriginForResponse(query.origin, undefined),
-        {
-          status: 'error',
-          message:
-            err?.message || 'Não foi possível iniciar o login com o gov.br',
-          error: err?.name,
-        },
+    } catch (err: unknown) {
+      return res.redirect(
+        this.service.errorRedirectUrl(origin, this.service.classifyError(err)),
       );
-      return res.status(400).type('html').send(html);
     }
   }
 
   @Get('govbr/callback')
-  async callbackLegacy(@Query() query: GovbrCallbackDto, @Res() res: Response) {
-    return this.handleCallback(query, res);
+  async callbackLegacy(
+    @Query() query: GovbrCallbackDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    return this.handleCallback(query, req, res);
   }
 
   @Get('retornoWebHook')
-  async callback(@Query() query: GovbrCallbackDto, @Res() res: Response) {
-    return this.handleCallback(query, res);
+  async callback(
+    @Query() query: GovbrCallbackDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    return this.handleCallback(query, req, res);
   }
 
-  private async handleCallback(query: GovbrCallbackDto, res: Response) {
-    const originFromState = this.service.extractOriginFromState(query.state);
-    const origin = this.service.getOriginForResponse(
-      undefined,
-      originFromState ?? undefined,
-    );
+  private async handleCallback(
+    query: GovbrCallbackDto,
+    req: Request,
+    res: Response,
+  ) {
+    const requestOrigin = this.service.requestOrigin(req);
 
     if (query.error) {
-      const html = this.service.renderPopupClosePage(origin, {
-        status: 'error',
-        message: query.error_description || query.error,
-        error: query.error,
-      });
-      return res.status(400).type('html').send(html);
+      const code = query.error === 'access_denied' ? 'cancelled' : 'failed';
+      return res.redirect(this.service.errorRedirectUrl(requestOrigin, code));
     }
 
     try {
       const result = await this.service.handleCallback(query.code, query.state);
-      const html = this.service.renderPopupClosePage(result.origin, {
-        status: 'success',
-        token: result.token,
-        user: result.user,
-      });
-      return res.type('html').send(html);
-    } catch (err: any) {
-      const html = this.service.renderPopupClosePage(origin, {
-        status: 'error',
-        message:
-          err?.message ||
-          'Não foi possível concluir o login com o provedor gov.br',
-        error: err?.name,
-      });
-      return res.status(400).type('html').send(html);
+      // origin do state verificado (assinado na autorizacao).
+      return res.redirect(
+        this.service.successRedirectUrl(result.origin, result.token),
+      );
+    } catch (err: unknown) {
+      return res.redirect(
+        this.service.errorRedirectUrl(
+          requestOrigin,
+          this.service.classifyError(err),
+        ),
+      );
     }
   }
 }

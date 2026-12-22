@@ -1,16 +1,37 @@
 "use client"
+import CookieControl from '@/components/CookieControl';
 import { useDialog } from '@/contexts/DialogAlertContext';
 import { fetchApi } from '@/service/api';
 import { LanguageButton, useI18n } from "@/service/language";
 import Image from "next/image";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 type token = {
 	token: string,
 	message: string,
 }
 
-const GOVBR_PUBLIC_BASE_URL = "https://eticaia.sistema.gov.br";
+const DEFAULT_API_URL = "/api/"; // relativo ao host atual; ver src/service/api.ts
+const LEGAL_PAGE_URL = "/legal";
+
+const getApiBaseUrl = () => {
+	const baseUrl = process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL;
+	return baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+};
+
+const resolveApiUrl = (path: string) => {
+	const baseUrl = new URL(getApiBaseUrl(), window.location.origin);
+	return new URL(path, baseUrl).toString();
+};
+
+// Codigos fixos devolvidos pelo backend em /auth/signin?govbr_error=<codigo>.
+const GOVBR_ERROR_KEYS: Record<string, string> = {
+	cancelled: "govbr.error.cancelled",
+	invalid_state: "govbr.error.invalid_state",
+	failed: "govbr.error.failed",
+	inactive: "govbr.error.inactive",
+	conflict: "govbr.error.conflict",
+};
 
 // ===== Component =====
 const SignIn: React.FC = () => {
@@ -19,70 +40,33 @@ const SignIn: React.FC = () => {
 	const [showPassword, setShowPassword] = useState(false);
 	const [adminSession, setAdminSession] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
-	const popupInterval = useRef<ReturnType<typeof setInterval>>();
 	const { lang, setLang, t } = useI18n({ titleKeys: ["app.acronym", "app.title"] });
 	const { showDialog } = useDialog();
 
 	const handleEmail = (e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value);
 	const handlePassword = (e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value);
 
-	const cleanupPopupInterval = useCallback(() => {
-		if (popupInterval.current) {
-			clearInterval(popupInterval.current);
-			popupInterval.current = undefined;
-		}
-	}, []);
-
+	// Retorno de erro do login gov.br (o backend redireciona para ca com um codigo fixo).
 	useEffect(() => {
-		let apiOrigin = GOVBR_PUBLIC_BASE_URL;
-		try {
-			apiOrigin = new URL(GOVBR_PUBLIC_BASE_URL).origin;
-		} catch {
-			// ignore parse errors, fallback to raw value
-		}
+		const params = new URLSearchParams(window.location.search);
+		const code = params.get("govbr_error");
+		if (!code) return;
+		window.history.replaceState(null, "", window.location.pathname);
+		const key = GOVBR_ERROR_KEYS[code] ?? "govbr.error.failed";
+		showDialog(t("dlg.attention"), t(key), "#1451B4", t("dlg.tryAgain"), "error", () => { });
+	}, [showDialog, t]);
 
-		const handleMessage = (event: MessageEvent) => {
-			if (!event.data || (event.data as any).source !== "govbr-login") return;
-			if (event.origin && apiOrigin && event.origin !== apiOrigin) return;
-
-			cleanupPopupInterval();
-			if (event.data.status === "success" && event.data.token) {
-				localStorage.setItem("token", event.data.token as string);
-				location.href = "/";
-				return;
-			}
-
-			setIsLoading(false);
-			const msg = (event.data as any)?.message || t("dlg.generalError");
-			showDialog(t("dlg.attention"), msg, "#1451B4", t("dlg.tryAgain"), "error", () => { });
-		};
-
-		window.addEventListener("message", handleMessage);
-		return () => {
-			cleanupPopupInterval();
-			window.removeEventListener("message", handleMessage);
-		};
-	}, [cleanupPopupInterval, showDialog, t]);
-
+	// Login Unico gov.br por redirecionamento na propria aba (roteiro oficial): o backend
+	// conclui o fluxo OAuth e volta para /auth/callback (sucesso) ou para ca com govbr_error.
 	const loginUser = () => {
 		if (typeof window === "undefined") return;
 		setIsLoading(true);
+		window.location.href = resolveApiUrl("govbr/authorize");
+	};
 
-		const authorizeUrl = `${GOVBR_PUBLIC_BASE_URL}/govbr/authorize?origin=${encodeURIComponent(window.location.origin)}`;
-		const popup = window.open(authorizeUrl, "govbr-login", "width=600,height=720");
-
-		if (!popup) {
-			setIsLoading(false);
-			showDialog(t("dlg.attention"), t("dlg.generalError"), "#1451B4", t("dlg.tryAgain"), "error", () => { });
-			return;
-		}
-
-		popupInterval.current = setInterval(() => {
-			if (popup.closed) {
-				cleanupPopupInterval();
-				setIsLoading(false);
-			}
-		}, 800);
+	const openAnonymousAccess = () => {
+		if (typeof window === "undefined") return;
+		window.location.href = "/anon-responses";
 	};
 
 	const loginAdmin = async () => {
@@ -115,14 +99,17 @@ const SignIn: React.FC = () => {
 
 	return (
 		<div
-			className="min-h-screen bg-cover bg-center px-4 sm:px-0"
+			className="flex min-h-screen flex-col bg-cover bg-center px-4 sm:px-0"
 			style={{
 				backgroundImage: "linear-gradient(rgba(255,255,255,0.4), rgba(255,255,255,0.4)), url(/images/login/back.jpg)"
 			}}
 		>
-			<LanguageButton lang={lang} onChange={setLang} right={true} />
+			<div className="fixed right-0 top-0 z-50 flex items-center gap-1 p-3">
+				<LanguageButton lang={lang} onChange={setLang} right={true} className="relative" />
+				<CookieControl />
+			</div>
 
-			<div className="relative">
+			<div className="relative flex-1">
 				<h2 className="mb-9 p-4 sm:p-10 font-bold text-center text-black dark:text-white text-xl sm:text-2xl">
 					{t("app.title")}<br /> {t("app.acronym")}
 				</h2>
@@ -134,18 +121,21 @@ const SignIn: React.FC = () => {
 								{t("start.title")}
 							</h2>
 							<div className="mb-4">
-								<label className="mb-2.5 block font-medium text-black dark:text-white">
+								<p className="mb-4 font-medium text-black dark:text-white">
 									{t("start.desc")}
-								</label>
+								</p>
+								<p className="font-medium text-black dark:text-white">
+									{t("start.govbr_intro")}
+								</p>
 							</div>
 							<div className="mb-5">
-								<div className="mb-5 pt-10">
-									{isLoading ? (
-										<div className="w-full flex justify-center items-center p-4 bg-gray-800 text-dark rounded-lg text-white">
-											<div className="h-4 w-4 animate-spin rounded-full border-2 border-solid border-white border-t-transparent mr-2" />
-											{t("common.processing")}
-										</div>
-									) : (
+								{isLoading ? (
+									<div className="w-full flex justify-center items-center p-4 bg-gray-800 text-dark rounded-lg text-white">
+										<div className="h-4 w-4 animate-spin rounded-full border-2 border-solid border-white border-t-transparent mr-2" />
+										{t("common.processing")}
+									</div>
+								) : (
+									<>
 										<button
 											onClick={loginUser}
 											className="br-sign-in large primary mt-3 mt-sm-0 ml-sm-3 w-full sm:w-auto justify-center"
@@ -154,9 +144,26 @@ const SignIn: React.FC = () => {
 											<span className="fas fa-user mr-2"></span>
 											<span>{t("login.gov")}</span>
 										</button>
-									)}
-								</div>
+										<p className="mb-3 mt-8 text-sm text-black dark:text-white">
+											{t("login.govbr_notice")}{" "}
+											<strong>{t("login.demo_notice_bold")}</strong>
+										</p>
+										<button
+											onClick={openAnonymousAccess}
+											className="br-sign-in large secondary mt-3 mt-sm-0 ml-sm-3 w-full sm:w-auto justify-center"
+											disabled={isLoading}
+											aria-label={t("login.anonymous")}
+											title={t("login.anonymous")}
+										>
+											<span className="fas fa-eye-slash mr-2" aria-hidden="true"></span>
+											<span>{t("login.anonymous")}</span>
+										</button>
+									</>
+								)}
 							</div>
+							<p className="text-sm text-black dark:text-white">
+								{t("start.footer_hint")}
+							</p>
 						</div>
 					</div>
 				) : (
@@ -227,23 +234,30 @@ const SignIn: React.FC = () => {
 				)}
 			</div>
 
-			<div className="fixed bottom-6 left-0 right-0 flex justify-center">
-				<div className="flex items-center gap-1">
+			<footer className="pb-4 pt-2">
+				<div className="flex justify-center">
 					<Image src="/images/logo/govbrlogin.png" alt={t("signin.logo_alt")} width={140} height={140} className="object-contain" />
-					{/* <span className="text-md leading-tight">
-						{t("gov.text1")}<br></br>{t("gov.text2")}
-					</span> */}
 				</div>
-			</div>
-
-			<div className="text-right text-sm fixed bottom-4 right-0 mr-1">
-				<button
-					className="underline"
-					onClick={() => { setAdminSession(!adminSession) }}
-				>
-					{adminSession ? t("footer.toggle.responder") : t("footer.toggle.admin")}
-				</button>
-			</div>
+				<div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2 text-sm">
+					<a className="text-[#1451B4] underline" href={LEGAL_PAGE_URL}>
+						Termo de Uso e Aviso de Privacidade
+					</a>
+					<a
+						className="text-[#1451B4] underline"
+						href="https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/inteligencia-artificial-1/publicacoes/framework-aie"
+						target="_blank"
+						rel="noreferrer"
+					>
+						Manual da Autoavaliação de Impacto Ético (AIE)
+					</a>
+					<button
+						className="underline"
+						onClick={() => { setAdminSession(!adminSession) }}
+					>
+						{adminSession ? t("footer.toggle.responder") : t("footer.toggle.admin")}
+					</button>
+				</div>
+			</footer>
 		</div>
 	);
 };

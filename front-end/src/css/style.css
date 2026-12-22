@@ -1016,6 +1016,13 @@ input[type="search"]::-webkit-search-cancel-button {
   width: auto;
   line-height: 36px;
 }
+/* Texto no centro vertical do botão: o line-height de 36px, sem align-items, deixava o texto
+   1–2px acima do centro nos botões de 40px e abaixo nos de 32px. :where mantém a especificidade
+   de .br-button (regras mais específicas continuam valendo); os círculos mantêm o padding-top. */
+.br-button:where(:not(.circle, [circle], .is-circle)) {
+  align-items: center;
+  line-height: 1.15;
+}
 .br-button.block {
   width: 100%;
 }
@@ -1880,34 +1887,30 @@ a.br-button {
   width: 100%;
 }
 
-/* Remove overflow-x-auto desnecessário */
-.br-table .overflow-x-auto {
-  overflow-x: visible;
-}
-
-/* Ajustes específicos para mobile */
+/* Ajustes específicos para mobile. (Sem o padding-left de 45% da tabela responsiva do DS: ele
+   reserva espaço para rótulos data-th que o sistema não usa e espremia as células.) */
 @media (max-width: 768px) {
   .br-table tbody td {
     white-space: normal;
     word-wrap: break-word;
-    padding-left: 45% !important;
-  }
-  
-  .br-table tbody td:before {
-    width: 40%;
-    white-space: normal;
-    word-wrap: break-word;
-    line-height: var(--font-line-height-medium);
   }
 }
 
-/* Estilos para o container do card */
-.br-card .card-content {
-  overflow: visible;
-}
-
-.br-card .overflow-x-auto {
-  overflow-x: visible;
+/* Tabelas dentro de cards: os wrappers overflow-x-auto rolam na horizontal (antes, regras
+   com overflow visible os anulavam e o card cortava a tabela); no celular, células com padding
+   lateral menor que o do base layer (48px). */
+@media (max-width: 639.98px) {
+  .br-card table th,
+  .br-card table td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  /* Quando o próprio card-content rola, o padding dele deixava o conteúdo aparecer à direita da
+     coluna de ações (sticky para no limite do padding); a tabela vai de borda a borda do card. */
+  .br-card .card-content.overflow-x-auto {
+    padding-left: 0;
+    padding-right: 0;
+  }
 }
 
 
@@ -6600,6 +6603,16 @@ button.br-item:not(:disabled):active {
     display: inline-flex;
   }
 }
+/* A largura calc(100% - 18.125rem) pressupõe o menu lateral fixo, o que só acontece a partir
+   de 1024px (lg). Abaixo disso o menu sai da tela e o cabeçalho ocupa a largura toda; sem isso,
+   a faixa à direita do título ficava sem fundo e o conteúdo aparecia por trás ao rolar. */
+@media (max-width: 1023.98px) {
+  .br-header {
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+}
 .br-header .header-top,
 .br-header .header-bottom {
   display: flex;
@@ -7267,4 +7280,286 @@ input[type="radio"]:not(.br-radio input):focus {
   outline-offset: var(--focus-offset);
   outline-style: var(--focus-style);
   outline-width: var(--focus-width);
+}
+
+/* Switch "Mostrar configuração": a regra global label:not(...) poe display:block no label e o
+   knob/trilha do DS (absolutos, centralizados por align-items) ficam colados ao topo. */
+.br-switch.aie-config-switch input + label.aie-config-label {
+  align-items: center;
+  display: inline-flex;
+}
+/* ---- Wizard do questionário (AIE): ajustes sobre o .br-wizard do DS ---- */
+/* O .br-card e overflow:hidden, o que prende o position:sticky da coluna de numeros (telas estreitas);
+   clip recorta do mesmo jeito sem criar um "scroll container". */
+.aie-wizard-card {
+  overflow: visible;
+  overflow: clip;
+}
+.aie-wizard {
+  margin-bottom: 0;
+  font-family: "rawline", helvetica, arial, sans-serif;
+}
+.aie-wizard .wizard-progress {
+  align-content: start; /* etapas nao esticam para preencher a coluna (poucas secoes) */
+  background-color: var(--gray-2, #f8f8f8);
+  border-right: 1px solid var(--gray-20, #ccc);
+  padding-bottom: 8px;
+  padding-top: 8px;
+}
+/* O DS desenha um icone de "alca" (grip-lines-vertical) na coluna para recolher/expandir as etapas;
+   aqui o recolhimento e automatico por largura, entao o icone (que aparecia como "||") sai. */
+.aie-wizard .wizard-progress::after {
+  display: none;
+}
+.aie-wizard .wizard-progress-btn {
+  white-space: normal;
+}
+.aie-wizard .wizard-progress-btn .info {
+  display: block;
+  font-size: 14.22px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+.aie-wizard .wizard-progress-btn[disabled] .info,
+.aie-wizard .wizard-progress-btn.aie-step-future .info {
+  font-weight: 400;
+}
+/* Circulo do numero centralizado na etapa: o DS usa margin-top: -2x, e o tema dobra os tokens de
+   espacamento abaixo de 640px (-32px), o que empurrava o circulo para fora da etapa e sobre a linha. */
+.aie-wizard[vertical] .wizard-progress-btn::before {
+  margin-top: -18px;
+}
+/* Sem o sombreado generico de button:hover em toda a etapa (ficava uma mancha do tamanho do botao);
+   o hover do DS fica so no circulo do numero (::before). */
+.aie-wizard .wizard-progress-btn:hover,
+.aie-wizard .wizard-progress-btn:active {
+  background-image: none;
+}
+/* Etapa futura: mesmo visual de [disabled] do DS, sem o atributo (para receber hover/title). */
+.aie-wizard .wizard-progress-btn.aie-step-future {
+  color: rgba(var(--interactive-rgb), var(--disabled));
+  cursor: default;
+  opacity: 1;
+}
+.aie-wizard .wizard-progress-btn.aie-step-future::before {
+  opacity: var(--disabled);
+}
+.aie-wizard .wizard-progress-btn.aie-step-future:hover::before,
+.aie-wizard .wizard-progress-btn.aie-step-future:active::before {
+  background-image: none;
+}
+/* Rotulos das etapas anterior e posterior com a mesma intensidade (a ativa fica escura e em negrito);
+   a posterior um pouco mais visivel que o "disabled" do DS (0,45). */
+.aie-wizard .wizard-progress-btn:not([active]),
+.aie-wizard .wizard-progress-btn.aie-step-future {
+  color: rgba(var(--interactive-rgb), 0.7);
+}
+.aie-wizard .wizard-progress-btn.aie-step-future::before {
+  opacity: 0.7;
+}
+/* Etapas compactas: sem o min-height de 100px do modo [scroll]; so ativa/anterior/proxima com nome. */
+.aie-wizard[vertical][scroll] .wizard-progress .wizard-progress-btn {
+  height: auto;
+  max-height: none;
+  min-height: 48px;
+  padding-bottom: 6px; /* respiro minimo entre etapas */
+  padding-top: 6px;
+  position: relative;
+}
+.aie-wizard .wizard-progress-btn .info.aie-step-info-hidden {
+  display: none;
+}
+.aie-wizard .wizard-progress-btn:hover .info.aie-step-info-hidden,
+.aie-wizard .wizard-progress-btn:focus-visible .info.aie-step-info-hidden {
+  background-color: #fff;
+  border: 1px solid var(--gray-20, #ccc);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 200px;
+  padding: 4px 8px;
+  position: absolute;
+  right: 64px;
+  text-align: right;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: normal;
+  z-index: 2;
+}
+.aie-wizard .aie-wizard-step-info {
+  color: var(--gray-70, #555);
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+/* O DS usa overflow:hidden no .wizard-form; como "hidden" ainda rola por foco/JS, o foco num input
+   (clique numa alternativa) rolava o container e o painel inteiro sumia. "clip" nao cria area rolavel. */
+.aie-wizard .wizard-form {
+  overflow: hidden;
+  overflow: clip;
+}
+.aie-wizard .wizard-panel-content {
+  background-color: #fff;
+  padding: 24px;
+}
+.aie-wizard .wizard-panel-btn {
+  background-color: var(--gray-2, #f8f8f8);
+  border-top: 1px solid var(--gray-20, #ccc);
+  padding: 16px 24px;
+}
+/* Barra de botoes do wizard em flex no desktop: o layout float do DS deixava o "Cancelar"
+   cair para outra linha durante o "Avancar" (troca de rotulo para "Enviando..."), criando
+   desnivel. Mobile (<=991px) mantem o empilhamento do DS. Ordem: Cancelar a esquerda;
+   Voltar e Avancar a direita, verticalmente centralizados. */
+@media (min-width: 992px) {
+  .aie-wizard .wizard-panel-btn {
+    align-items: center;
+    display: flex;
+  }
+  .aie-wizard .wizard-btn-next,
+  .aie-wizard .wizard-btn-prev,
+  .aie-wizard .wizard-btn-canc {
+    float: none;
+  }
+  .aie-wizard .wizard-btn-canc {
+    margin-right: auto;
+    order: 0;
+  }
+  .aie-wizard .wizard-btn-prev {
+    margin-left: var(--spacing-scale-2x);
+    order: 1;
+  }
+  .aie-wizard .wizard-btn-next {
+    margin-left: var(--spacing-scale-2x);
+    order: 2;
+  }
+}
+.aie-section-title {
+  font-size: 22.78px;
+  font-weight: 600;
+  line-height: 1.15;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 991px) {
+  .aie-wizard .aie-wizard-step-info {
+    display: none;
+  }
+  .aie-wizard .wizard-panel-btn {
+    padding: 8px !important;
+  }
+  /* Coluna de numeros (60px) fixa ao rolar, com a altura do proprio conteudo. */
+  .aie-wizard[vertical][collapsed] .wizard-progress {
+    align-self: flex-start;
+    border-radius: 0 0 8px 0;
+    overflow: visible;
+    position: sticky;
+    top: var(--aie-sticky-top, 8px);
+    z-index: 1;
+  }
+  .aie-wizard[vertical][collapsed] .wizard-progress-btn {
+    min-height: 44px;
+  }
+  /* Nome da etapa on-hover/foco, a direita da coluna (title tambem mostra). */
+  .aie-wizard[vertical][collapsed] .wizard-progress-btn:hover .info,
+  .aie-wizard[vertical][collapsed] .wizard-progress-btn:focus-visible .info {
+    background-color: #fff;
+    border: 1px solid var(--gray-20, #ccc);
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    left: calc(100% + 4px);
+    max-width: 220px;
+    padding: 4px 8px;
+    position: absolute;
+    right: auto;
+    text-align: left;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: normal;
+    width: max-content;
+    z-index: 3;
+  }
+}
+@media (max-width: 639px) {
+  .aie-wizard .wizard-panel-content {
+    padding: 12px;
+  }
+  .aie-wizard .wizard-panel-content .br-card > .card-content {
+    padding: 12px;
+  }
+}
+
+/* ---- Botões com ícone (anotações, tela cheia, sino) ---- */
+/* Ícone + texto: a fonte Rawline deixa o texto opticamente mais baixo que o ícone; com
+   line-height 1 e o ícone 0,12em abaixo, os dois ficam na mesma linha visual. */
+.aie-icon-text {
+  align-items: center;
+  gap: 8px;
+  line-height: 1;
+}
+.aie-icon-text > i {
+  line-height: 1;
+  position: relative;
+  top: 0.12em;
+}
+/* Só ícone: o .br-button.circle do DS centraliza com padding-top fixo (11px), que desloca o
+   ícone nos botões small. */
+.br-button.circle.aie-icon-btn {
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+}
+.br-button.circle.aie-icon-btn > i {
+  line-height: 1;
+}
+
+/* ---- Seletores (react-select, classNamePrefix="aie-select") ---- */
+/* O foco global de input desenhava um contorno amarelo em volta do cursor; o foco fica
+   visível no anel do controle. */
+.aie-select__input:focus,
+.aie-select__input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* ---- Itens de menu (usuário, idioma) ---- */
+/* Botões comuns recebem o estilo global de botões fora do DS (pílula de 40px, padding de 48px,
+   nowrap), que vence as classes utilitárias; aqui o seletor é mais específico. */
+button.aie-menu-item:not(.br-button):not([class*="br-"]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Botão do DS com largura total só no celular (.br-button{width:auto} vence o w-full). */
+@media (max-width: 575.98px) {
+  .br-button.aie-btn-full-xs {
+    width: 100%;
+  }
+}
+
+/* Hover "grudado" no toque em quem abriu a gaveta de anotações, depois de fechá-la arrastando
+   (AnnotationPanel: data-suppress-hover até o próximo toque). */
+.br-button[data-suppress-hover]:hover,
+button[data-suppress-hover]:not(.br-button):not([class*="br-"]):hover {
+  background-image: none;
 }

@@ -60,4 +60,6 @@ export class Project {
   is_owner?: boolean;
   shared_with_me?: boolean;
   responses_count?: number;
+  // Respostas em andamento (SUBMITTED): >0 significa que ha um rascunho para "Continuar".
+  in_progress_count?: number;
 }

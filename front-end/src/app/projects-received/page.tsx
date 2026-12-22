@@ -183,8 +183,41 @@ export default function ProjectsReceivedPage() {
 							</p>
 						</div>
 
-						<div className="mt-4 overflow-x-auto -mx-4 sm:mx-0">
-							<table className="min-w-full divide-y divide-gray-200 text-sm">
+						{/* Celular: cartões com projeto, órgão, nível e ação; a tabela larga só a partir de sm. */}
+						<ul className="m-0 mt-4 list-none p-0 sm:hidden">
+							{!filteredResponses.length && !loading ? (
+								<li className="py-6 text-center text-gray-500">{t("common.noResults")}</li>
+							) : (
+								filteredResponses.map((response) => {
+									const summary = response.result?.summary;
+									return (
+										<li key={response.id} className="flex items-start justify-between gap-3 border-b border-gray-200 py-3 last:border-b-0">
+											<div className="min-w-0">
+												<div className="font-medium text-gray-900">{response.project?.name ?? "-"}</div>
+												<div className="text-xs text-gray-500">{response.project?.responsible ?? "-"}</div>
+												<div className="mt-1 text-sm">
+													<span className="font-semibold text-gray-800">{summary?.levelTitle ?? "-"}</span>
+													{summary?.levelSubtitle ? <span className="text-gray-500"> · {summary.levelSubtitle}</span> : null}
+												</div>
+												<div className="text-xs text-gray-500">
+													{formatDateTime(response.date_updated ?? response.date_created)} · {t("projects_received.score.label")}: {formatScore(summary?.score)}
+												</div>
+											</div>
+											<a
+												href={`/responses?responseId=${response.id}&result=true`}
+												className="br-button circle shrink-0"
+												title={t("common.view")}
+												aria-label={t("common.view")}
+											>
+												<i className="fas fa-eye" aria-hidden="true"></i>
+											</a>
+										</li>
+									);
+								})
+							)}
+						</ul>
+						<div className="mt-4 hidden max-w-full overflow-x-auto sm:block">
+							<table className="min-w-[900px] w-full divide-y divide-gray-200 text-sm">
 								<thead>
 									<tr className="text-left text-xs uppercase tracking-wider text-gray-500">
 										<th className="py-2">{t("common.date")}</th>
@@ -192,7 +225,7 @@ export default function ProjectsReceivedPage() {
 										<th className="py-2">{t("projects_received.organ.label")}</th>
 										<th className="py-2">{t("projects_received.level.label")}</th>
 										<th className="py-2">{t("projects_received.score.label")}</th>
-										<th className="py-2 text-center">{t("common.actions")}</th>
+										<th className="sticky right-0 z-20 bg-white py-2 text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("common.actions")}</th>
 									</tr>
 								</thead>
 								<tbody className="divide-y divide-gray-100">
@@ -220,7 +253,7 @@ export default function ProjectsReceivedPage() {
 														</div>
 													</td>
 													<td className="py-2">{formatScore(summary?.score)}</td>
-													<td className="py-2 text-center">
+													<td className="sticky right-0 z-10 bg-white py-2 text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 														<a
 															href={`/responses?responseId=${response.id}&result=true`}
 															className="br-button circle"

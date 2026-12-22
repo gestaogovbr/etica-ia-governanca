@@ -4,9 +4,27 @@ export class CreateInitialTables1697220000000 implements MigrationInterface {
   name = 'CreateInitialTables1697220000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    console.info(
+      JSON.stringify({
+        _msg: 'Ensuring PostgreSQL extension uuid-ossp',
+        level: 'info',
+        component: 'typeorm-migration',
+        migration: this.name,
+      }),
+    );
+    await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
+
+    console.info(
+      JSON.stringify({
+        _msg: 'Creating base table user',
+        level: 'info',
+        component: 'typeorm-migration',
+        migration: this.name,
+      }),
+    );
     // Criar tabela user
     await queryRunner.query(`
-      CREATE TABLE "user" (
+      CREATE TABLE IF NOT EXISTS "user" (
         "id" uuid NOT NULL DEFAULT uuid_generate_v4(),
         "nome" character varying(255) NOT NULL,
         "email" character varying(255) NOT NULL,
@@ -24,7 +42,5 @@ export class CreateInitialTables1697220000000 implements MigrationInterface {
     `);
   }
 
-  public async down(queryRunner: QueryRunner): Promise<void> {
-
-  }
+  public async down(): Promise<void> {}
 }

@@ -7,7 +7,7 @@ export class CreateClassificationLevels1731542100000
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      CREATE TABLE "classification_levels" (
+      CREATE TABLE IF NOT EXISTS "classification_levels" (
         "id" SERIAL NOT NULL,
         "level_key" character varying(60) NOT NULL,
         "display_order" integer NOT NULL DEFAULT 0,
@@ -17,10 +17,11 @@ export class CreateClassificationLevels1731542100000
         "advice" text NOT NULL,
         "max_score" numeric(10,2),
         "max_percentage" numeric(10,2),
+        "critical_trigger_threshold" integer,
         "date_created" TIMESTAMP NOT NULL DEFAULT now(),
         "date_updated" TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "PK_classification_levels_id" PRIMARY KEY ("id"),
-        CONSTRAINT "UQ_classification_levels_key" UNIQUE ("level_key")
+        CONSTRAINT "PK_315e0940db815241684d28118f1" PRIMARY KEY ("id"),
+        CONSTRAINT "UQ_45afe8f4fb3bdd1034e5156b738" UNIQUE ("level_key")
       )
     `);
 
@@ -33,10 +34,11 @@ export class CreateClassificationLevels1731542100000
         ('LEVEL_3', 3, 'Nível 3', 'Intermediário', 'Há aderência consistente, porém com oportunidades.', 'Mantenha a disciplina e fortaleça o monitoramento.', NULL, 60),
         ('LEVEL_4', 4, 'Nível 4', 'Aprimoramentos', 'Governança avançada com espaço para excelência.', 'Escalone auditorias, revisões independentes e métricas.', NULL, 90),
         ('LEVEL_5', 5, 'Nível 5', 'Aderente', 'Alto grau de maturidade ética.', 'Compartilhe aprendizados e mantenha cadências de revisão.', NULL, NULL)
+      ON CONFLICT (level_key) DO NOTHING
     `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('DROP TABLE "classification_levels"');
+    await queryRunner.query('DROP TABLE IF EXISTS "classification_levels"');
   }
 }

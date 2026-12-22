@@ -10,16 +10,10 @@ services:
 
     container_name: mgi-aie-front-local
 
-    volumes:
-      - .:/app
-      - /app/node_modules
-
     ports:
-      - "3000:3000"
+      - "3000:8080"
 
     restart: unless-stopped
-
-    command: npm start
 
   front-end-dev:
     build:

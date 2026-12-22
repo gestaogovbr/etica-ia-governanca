@@ -17,6 +17,7 @@ export class SeedInitialData1697220001000 implements MigrationInterface {
         now(),
         now()
       )
+      ON CONFLICT ("email") DO NOTHING
     `);
   }
 

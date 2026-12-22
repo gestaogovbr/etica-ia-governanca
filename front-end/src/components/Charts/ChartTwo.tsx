@@ -70,7 +70,7 @@ interface ChartTwoState {
 }
 
 const ChartTwo: React.FC = () => {
-	const [state, setState] = useState<ChartTwoState>({
+	const [state] = useState<ChartTwoState>({
 		series: [
 			{
 				name: "Sales",
@@ -82,13 +82,6 @@ const ChartTwo: React.FC = () => {
 			},
 		],
 	});
-
-	const handleReset = () => {
-		setState((prevState) => ({
-			...prevState,
-		}));
-	};
-	handleReset;
 
 	return (
 		<div className="col-span-12 rounded-sm border border-stroke bg-white p-7.5 shadow-default dark:border-strokedark dark:bg-boxdark xl:col-span-4">

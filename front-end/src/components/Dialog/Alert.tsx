@@ -13,9 +13,10 @@ interface DialogProps {
 	otherAction: () => void,
 	onClose: () => void;
 	cancelar?: boolean
+	cancelText?: string
 }
 
-const DialogExport: React.FC<DialogProps> = ({ title, content, buttonColor, buttonText, icon, otherAction, onClose, cancelar }) => {
+const DialogExport: React.FC<DialogProps> = ({ title, content, buttonColor, buttonText, icon, otherAction, onClose, cancelar, cancelText }) => {
 	if (!otherAction) {
 		otherAction = () => { }
 	}
@@ -81,7 +82,7 @@ const DialogExport: React.FC<DialogProps> = ({ title, content, buttonColor, butt
 												className="br-button secondary flex-1"
 												onClick={() => onClose()}
 											>
-												{t("common.cancel")}
+												{cancelText || t("common.cancel")}
 											</button>
 										)}
 

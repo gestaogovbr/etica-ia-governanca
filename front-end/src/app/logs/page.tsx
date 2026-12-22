@@ -86,10 +86,18 @@ export default function LogsPage() {
 	const modules = useMemo(
 		() => [
 			{ value: "", label: t("common.all") },
+			// Módulo = primeiro segmento da rota registrada pela auditoria.
 			{ value: "admin", label: t("logs.module.admin") },
-			{ value: "session", label: t("logs.module.session") },
-			{ value: "question", label: t("logs.module.question") },
 			{ value: "auth", label: t("logs.module.auth") },
+			{ value: "projects", label: t("logs.module.projects") },
+			{ value: "responses", label: t("logs.module.responses") },
+			{ value: "results", label: t("logs.module.results") },
+			{ value: "sessions", label: t("logs.module.sessions") },
+			{ value: "questions", label: t("logs.module.questions") },
+			{ value: "classification-levels", label: t("logs.module.classification-levels") },
+			{ value: "classification-profiles", label: t("logs.module.classification-profiles") },
+			{ value: "actors", label: t("logs.module.actors") },
+			// Linhas antigas com "session"/"question" continuam acessíveis pela rota; só "unknown" fica no filtro.
 			{ value: "unknown", label: t("logs.module.unknown") },
 		],
 		[t]
@@ -121,7 +129,7 @@ export default function LogsPage() {
 							onClick={load}
 							className="br-button primary mr-3 w-full sm:w-auto justify-center"
 						>
-							{loading ? t("logs.loading") : t("logs.loading")}
+							{loading ? t("logs.loading") : t("logs.load")}
 						</button>
 					</div>
 				</div>
@@ -211,15 +219,15 @@ export default function LogsPage() {
 
 				{/* Tabela */}
 				<div className="br-card">
-					<div className="card-content overflow-x-auto -mx-4 sm:mx-0">
-						<table className="min-w-full divide-y divide-gray-300 bg-white">
+					<div className="card-content max-w-full overflow-x-auto">
+						<table className="min-w-[1000px] w-full divide-y divide-gray-300 bg-white">
 							<thead>
 								<tr>
 									<th className="py-2 px-4 border-b text-left">{t("logs.date")} / {t("logs.status")}</th>
 									<th className="py-2 px-4 border-b text-left">{t("logs.user")} / {t("logs.action")}</th>
 									<th className="py-2 px-4 border-b text-left">{t("logs.module")} / {t("logs.method")}</th>
 									<th className="py-2 px-4 border-b text-left">{t("logs.route")} / {t("logs.ip")}</th>
-									<th className="py-2 px-4 border-b text-center">{t("logs.details")}</th>
+									<th className="sticky right-0 z-20 bg-white py-2 px-4 border-b text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("logs.details")}</th>
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-gray-200">
@@ -262,7 +270,7 @@ export default function LogsPage() {
 												{r.ip ?? "-"}
 											</div>
 										</td>
-										<td className="py-2 px-4 text-center">
+										<td className="sticky right-0 z-10 bg-white py-2 px-4 text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 											<button
 												className="br-button circle"
 												onClick={() => setOpenDetail(r)}
@@ -291,7 +299,7 @@ export default function LogsPage() {
 						className="fixed inset-0 bg-black/50 flex items-center justify-center"
 						style={{ zIndex: 9999 }}
 					>
-						<div className="bg-white rounded-md shadow-lg w-[900px] max-h-[80vh] overflow-hidden">
+						<div className="bg-white rounded-md shadow-lg w-[900px] max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-hidden">
 							<div className="p-4 border-b flex items-center justify-between">
 								<h3 className="font-semibold">
 									{t("logs.detail_title")} #{openDetail.id}

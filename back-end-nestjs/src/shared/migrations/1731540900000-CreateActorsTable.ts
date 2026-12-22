@@ -5,13 +5,13 @@ export class CreateActorsTable1731540900000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
-      CREATE TABLE "actors" (
+      CREATE TABLE IF NOT EXISTS "actors" (
         "id" SERIAL NOT NULL,
         "name" character varying(150) NOT NULL,
         "active" boolean NOT NULL DEFAULT true,
         "date_created" TIMESTAMP NOT NULL DEFAULT now(),
         "date_updated" TIMESTAMP NOT NULL DEFAULT now(),
-        CONSTRAINT "PK_actors_id" PRIMARY KEY ("id")
+        CONSTRAINT "PK_d8608598c2c4f907a78de2ae461" PRIMARY KEY ("id")
       )
     `);
 
@@ -27,12 +27,16 @@ export class CreateActorsTable1731540900000 implements MigrationInterface {
       'Especialista em UX',
       'Responsável pela Sustentação',
       'Gestor do Órgão',
-      'Especialista em Gestão de Dados'
+      'Especialista em Gestão de Dados',
     ];
 
     for (const name of actors) {
       await queryRunner.query(
-        `INSERT INTO "actors" ("name", "active") VALUES ($1, true)`,
+        `INSERT INTO "actors" ("name", "active")
+         SELECT $1::character varying(150), true
+         WHERE NOT EXISTS (
+           SELECT 1 FROM "actors" WHERE "name" = $1::character varying(150)
+         )`,
         [name],
       );
     }

@@ -1,9 +1,11 @@
 "use client";
 import DefaultLayout from "@/components/Layouts/DefaultLayout";
+import reportStyles from "@/components/ResultReport/ResultReport.module.css";
+import { resolveRiskLevelStyle } from "@/components/ResultReport/types";
 import { UseDialog } from "@/contexts/DialogAlertContext";
 import { fetchApi } from "@/service/api";
 import { useI18n } from "@/service/language";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 type Project = {
 	id?: number | string;
@@ -16,6 +18,8 @@ type Project = {
 	is_owner?: boolean;
 	shared_with_me?: boolean;
 	responses_count?: number;
+	in_progress_count?: number;
+	owner?: { id?: number | string; name?: string; email?: string } | null;
 };
 
 type SessionScore = {
@@ -44,6 +48,8 @@ type ProjectShareEntry = {
 	id: number | string;
 	social_number: string;
 	date_created?: string;
+	// Usuário conhecido vinculado ao identificador (e-mail ou CPF gov.br); nulo antes do vínculo.
+	user?: { name?: string | null; email?: string | null } | null;
 };
 
 type ResultSummary = {
@@ -62,10 +68,31 @@ type ResponseAnswerDetail = {
 	question?: {
 		code: string;
 		text: string;
+		options?: any[] | string | null;
 		session?: {
 			name: string;
 		};
 	};
+	// Retrato da questão na versão em que foi respondida (quando a versão atual é mais nova).
+	question_snapshot?: {
+		version?: number;
+		text?: string;
+		options?: any[] | string | null;
+	} | null;
+};
+
+// Opções podem vir como array ou como JSON serializado.
+const toOptionArray = (raw: unknown): any[] => {
+	if (Array.isArray(raw)) return raw;
+	if (typeof raw === "string") {
+		try {
+			const parsed = JSON.parse(raw);
+			return Array.isArray(parsed) ? parsed : [];
+		} catch {
+			return [];
+		}
+	}
+	return [];
 };
 
 type ResponseDetail = {
@@ -73,32 +100,6 @@ type ResponseDetail = {
 	status?: string;
 	date_created?: string;
 	answers?: ResponseAnswerDetail[];
-};
-
-const PRE_TRIAGEM_LEVEL_STYLES: Record<
-	string,
-	{ badge: string; text: string; background: string }
-> = {
-	"Risco Baixo": {
-		badge: "bg-green-100 text-green-800",
-		text: "text-green-900",
-		background: "bg-green-50",
-	},
-	"Risco Médio": {
-		badge: "bg-yellow-100 text-yellow-800",
-		text: "text-yellow-900",
-		background: "bg-yellow-50",
-	},
-	"Risco Alto": {
-		badge: "bg-orange-100 text-orange-800",
-		text: "text-orange-900",
-		background: "bg-orange-50",
-	},
-	"Risco Excessivo": {
-		badge: "bg-pink-100 text-pink-800",
-		text: "text-pink-900",
-		background: "bg-pink-50",
-	},
 };
 
 const DEFAULT_PRE_TRIAGEM_STYLE = {
@@ -132,9 +133,12 @@ const getPreTriagemSummary = (response: ProjectResponse): SessionScore | null =>
 	return (
 		sessions.find((session) => {
 			if (!session) return false;
+			// Mesma heurística do backend: a marca canônica é meta.is_initial_form;
+			// os testes por código/nome cobrem apenas registros antigos.
+			if (session.meta?.is_initial_form === true) return true;
 			const code = String(session.session_code ?? "").toLowerCase();
 			const name = String(session.session_name ?? "").toLowerCase();
-			return code === "pretriagem" || name.includes("triagem");
+			return code === "pretriagem" || code === "classificacaoderisco" || name.includes("triagem");
 		}) ?? null
 	);
 };
@@ -171,28 +175,19 @@ export default function ProjectsCrud() {
 	const [shareListLoading, setShareListLoading] = useState(false);
 	const [shareActionLoading, setShareActionLoading] = useState(false);
 	const [shareInput, setShareInput] = useState("");
+	const [shareObs, setShareObs] = useState("");
+	// Link de notificação de compartilhamento (?highlight=P): rola até o projeto e o realça.
+	const [highlightId, setHighlightId] = useState<string | null>(null);
+	useEffect(() => {
+		const id = new URLSearchParams(window.location.search).get("highlight");
+		if (id) setHighlightId(id);
+	}, []);
 
 	const [form, setForm] = useState<Project>({
 		name: "",
 		responsible: "",
 		description: "",
 	});
-
-	// busca geral (usa o mesmo "pesquisaGeral" do teu layout)
-	const [filter, setFilter] = useState("");
-	const liberaPesquisa = (): any => {
-		const el = document.getElementById("pesquisaGeral");
-		if (!el) return setTimeout(liberaPesquisa, 800);
-		el.style.display = "block";
-		const input = el.querySelector("input") as HTMLInputElement | null;
-		if (!input) return;
-		let timer: number | undefined;
-		input.placeholder = "Nome, responsável, descrição...";
-		input.addEventListener("keyup", () => {
-			if (timer) clearTimeout(timer);
-			timer = window.setTimeout(() => setFilter(input.value), 400);
-		});
-	};
 
 	const load = async () => {
 		setLoading(true);
@@ -214,7 +209,6 @@ export default function ProjectsCrud() {
 
 	useEffect(() => {
 		load();
-		liberaPesquisa();
 	}, []);
 
 	const toggleModal = (item?: Project) => {
@@ -296,22 +290,86 @@ export default function ProjectsCrud() {
 		);
 	};
 
-	const normalize = (s: string) =>
-		(s || "")
-			.normalize("NFD")
-			.replace(/[\u0300-\u036f]/g, "")
-			.toUpperCase();
+	useEffect(() => {
+		if (!highlightId || !rows.length) return;
+		// A mesma linha existe na tabela (sm+) e nos cartões (celular): rola até a que está visível.
+		const row = Array.from(document.querySelectorAll<HTMLElement>(`[data-project-row="${highlightId}"]`)).find(
+			(element) => element.offsetParent !== null
+		);
+		if (!row) return;
+		row.scrollIntoView({ block: "center" });
+		const timer = window.setTimeout(() => setHighlightId(null), 4000);
+		return () => window.clearTimeout(timer);
+	}, [highlightId, rows.length]);
 
-	const filtered = useMemo(() => {
-		if (!filter) return rows;
-		const tokens = normalize(filter)
-			.split(/\s+/)
-			.filter(Boolean);
-		return rows.filter((r) => {
-			const blob = normalize(JSON.stringify(r));
-			return tokens.every((t) => blob.includes(t));
-		});
-	}, [filter, rows]);
+	const formatUpdatedAt = (iso: string) =>
+		new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+	// Ações do projeto, comuns à tabela e aos cartões do celular.
+	const renderProjectIcons = (r: Project) => (
+		<>
+			{r.is_owner && (
+				<button
+					className="br-button circle"
+					onClick={() => toggleModal(r)}
+					title={t("common.edit")}
+				>
+					<i className="fas fa-edit"></i>
+				</button>
+			)}
+			{!r.is_owner && (
+				<button
+					className="br-button circle"
+					title={t("common.edit")}
+					disabled={true}
+				>
+					<i className="fas fa-edit"></i>
+				</button>
+			)}
+			<button
+				className="br-button circle"
+				onClick={() => openShareModal(r)}
+				title={t("projects.manageShares")}
+			>
+				<i className="fas fa-users"></i>
+			</button>
+			<button
+				className="br-button circle"
+				onClick={() => openResponsesModal(r)}
+				title={t("projects.viewResponses")}
+			>
+				<i className="fas fa-list"></i>
+			</button>
+			{r.is_owner && (
+				<button
+					className="br-button circle"
+					onClick={() => removeItem(r.id!)}
+					title={t("common.delete")}
+				>
+					<i className="fas fa-trash"></i>
+				</button>
+			)}
+			{!r.is_owner && (
+				<button
+					className="br-button circle"
+					disabled={true}
+					title={t("common.delete")}
+				>
+					<i className="fas fa-trash "></i>
+				</button>
+			)}
+		</>
+	);
+
+	// "Responder"/"Continuar" com largura fixa: os ícones ficam na mesma coluna em todas as linhas.
+	const renderProjectLink = (r: Project) => (
+		<a
+			className="inline-flex w-28 shrink-0 justify-center rounded-full bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 whitespace-nowrap"
+			href={(r.in_progress_count ?? 0) > 0 ? `/responses?project=${r.id}&continue=true` : `/responses?project=${r.id}`}
+		>
+			{(r.in_progress_count ?? 0) > 0 ? t("projects.responsesHistory.continue") : t("projects.respond")}
+		</a>
+	);
 
 	const openResponsesModal = async (project: Project) => {
 		if (!project?.id) return;
@@ -425,6 +483,7 @@ export default function ProjectsCrud() {
 		setShareModalProject(project);
 		setShareModalOpen(true);
 		setShareInput("");
+		setShareObs("");
 		void loadProjectShares(project.id);
 	};
 
@@ -433,6 +492,7 @@ export default function ProjectsCrud() {
 		setShareList([]);
 		setShareModalOpen(false);
 		setShareInput("");
+		setShareObs("");
 		setShareActionLoading(false);
 	};
 
@@ -496,6 +556,17 @@ export default function ProjectsCrud() {
 
 	const removeShare = (shareId: number | string) => {
 		if (!shareModalProject?.id) return;
+		if (!shareObs.trim()) {
+			showDialog(
+				t("dlg.attention"),
+				t("dlg.revoke_obs_required"),
+				"#1451B4",
+				"OK",
+				"error",
+				() => { }
+			);
+			return;
+		}
 		showDialog(
 			t("dlg.attention"),
 			t("dlg.share_remove_confirm"),
@@ -507,7 +578,8 @@ export default function ProjectsCrud() {
 					setShareActionLoading(true);
 					const res = await fetchApi(
 						`projects/${shareModalProject.id}/shares/${shareId}`,
-						"DELETE"
+						"DELETE",
+						{ observacao: shareObs.trim() }
 					);
 					if (!res.ok) {
 						const data = await res.json().catch(() => ({}));
@@ -546,140 +618,109 @@ export default function ProjectsCrud() {
 				</div>
 
 				<div className="br-card">
-					<div className="card-content overflow-x-auto -mx-4 sm:mx-0">
-						<table className="min-w-full divide-y divide-gray-300 bg-white">
-							<thead>
-								<tr>
-									<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.name")}</th>
-									<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.organ")}</th>
-									<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.updated_in")}</th>
-									<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.questionnaires")}</th>
-									<th className="py-2 px-4 border-b text-center" style={{ fontSize: 13 }}>{t("projects.actions")}</th>
-								</tr>
-							</thead>
-							<tbody className="divide-y divide-gray-200">
-								{filtered.map((r) => (
-									<tr key={r.id as any}>
-										<td className="py-2 px-4">
-											<div className="font-medium">{r.name}</div>
-											{r.description ? (
-												<div
-													className="text-xs text-gray-500 max-w-[480px] truncate"
-													title={r.description.substring(0, 30)}
-												>
-													{r.description.substring(0, 30)}
-												</div>
-											) : null}
-											{r.shared_with_me && (
-												<div className="font-semibold  rounded-sm bg-[#711F6C] text-center w-full px-2 py-1 text-xs font-medium text-white">
-													{t("projects.sharedWithMe")}
-												</div>
-											)}
-										</td>
-										<td className="py-2 px-4">
-											<div className="font-semibold  rounded-sm bg-[#165BCA] text-center w-full px-2 py-1 text-xs font-medium text-white">
-												{r.responsible}
-											</div>
-										</td>
-										<td className="py-2 px-4 font-xs" style={{ fontSize: 13 }}>
-											{r.date_updated &&
-												new Date(r.date_updated).toLocaleString("pt-BR", {
-													day: "2-digit",
-													month: "2-digit",
-													year: "numeric",
-													hour: "2-digit",
-													minute: "2-digit",
-												})}
-										</td>
-										<td className="py-2 px-4">
-											<span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">
-												{r.responses_count ?? 0} {t("projects.finished")}
-												{(r.responses_count ?? 0) === 1 ? "" : "s"}
-											</span>
-										</td>
-										<td className="py-2 px-4 text-right">
-											<div className="flex items-center justify-end gap-1">
-												{r.is_owner && (
-													<button
-														className="br-button circle"
-														onClick={() => toggleModal(r)}
-														title={t("common.edit")}
-													>
-														<i className="fas fa-edit"></i>
-													</button>
-												)}
-												{!r.is_owner && (
-													<button
-														className="br-button circle"
-														title={t("common.edit")}
-														disabled={true}
-													>
-														<i className="fas fa-edit"></i>
-													</button>
-												)}
-												{r.is_owner && (
-													<button
-														className="br-button circle"
-														onClick={() => openShareModal(r)}
-														title={t("projects.manageShares")}
-													>
-														<i className="fas fa-users"></i>
-													</button>
-												)}
-												{!r.is_owner && (
-													<button
-														className="br-button circle"
-														title={t("projects.manageShares")}
-														disabled={true}
-													>
-														<i className="fas fa-users "></i>
-													</button>
-												)}
-												<button
-													className="br-button circle"
-													onClick={() => openResponsesModal(r)}
-													title={t("projects.viewResponses")}
-												>
-													<i className="fas fa-list"></i>
-												</button>
-												{r.is_owner && (
-													<button
-														className="br-button circle"
-														onClick={() => removeItem(r.id!)}
-														title={t("common.delete")}
-													>
-														<i className="fas fa-trash"></i>
-													</button>
-												)}
-												{!r.is_owner && (
-													<button
-														className="br-button circle"
-														disabled={true}
-														title={t("common.delete")}
-													>
-														<i className="fas fa-trash "></i>
-													</button>
-												)}
-												<a
-													style={{ whiteSpace: "nowrap" }}
-													className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50 whitespace-nowrap"
-													href={`/responses?project=${r.id}`}
-												>
-													{(r.responses_count ?? 0) > 0 ? t("projects.respondAgain") : t("projects.respond")}
-												</a>
-											</div>
-										</td>
-									</tr>
-								))}
-								{!filtered.length && (
+					{/* Celular: cartões com nome, órgão e ações; a tabela larga só a partir de sm. */}
+					<ul className="m-0 list-none p-0 sm:hidden">
+						{rows.map((r) => (
+							<li
+								key={r.id as any}
+								data-project-row={String(r.id)}
+								className={`border-b border-gray-200 px-1 py-3 last:border-b-0 transition-colors duration-700 ${String(r.id) === highlightId ? "bg-[#fff5c2]" : ""}`}
+							>
+								<div className="font-medium text-gray-900">{r.name}</div>
+								<div className="mt-1 flex flex-wrap items-center gap-2">
+									<span className="rounded-sm bg-[#165BCA] px-2 py-0.5 text-xs font-medium text-white">{r.responsible}</span>
+									{r.shared_with_me && (
+										<span className="rounded-sm bg-[#711F6C] px-2 py-0.5 text-xs font-medium text-white">{t("projects.sharedWithMe")}</span>
+									)}
+									<span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">
+										{r.responses_count ?? 0} {t("projects.finished")}
+										{(r.responses_count ?? 0) === 1 ? "" : "s"}
+									</span>
+								</div>
+								{r.description ? <p className="m-0 mt-1 line-clamp-2 text-xs text-gray-500">{r.description}</p> : null}
+								{r.date_updated ? (
+									<p className="m-0 mt-1 text-xs text-gray-500">
+										{t("projects.updated_in")}: {formatUpdatedAt(r.date_updated)}
+									</p>
+								) : null}
+								<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+									<div className="flex items-center gap-1">{renderProjectIcons(r)}</div>
+									{/* À direita também quando quebra para a linha de baixo. */}
+									<div className="ml-auto">{renderProjectLink(r)}</div>
+								</div>
+							</li>
+						))}
+						{!rows.length && (
+							<li className="py-6 text-center text-gray-500">{loading ? t("common.loading") : t("projects.no_records")}</li>
+						)}
+					</ul>
+					<div className="hidden sm:block">
+						<div className="card-content max-w-full overflow-x-auto">
+							<table className="min-w-[1100px] w-full divide-y divide-gray-300 bg-white">
+								<thead>
 									<tr>
-										<td colSpan={5} className="py-6 text-center text-gray-500">
-											{loading ? t("common.loading") : t("projects.no_records")}
-										</td>
+										<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.name")}</th>
+										<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.organ")}</th>
+										<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.updated_in")}</th>
+										<th className="py-2 px-4 border-b text-left" style={{ fontSize: 13 }}>{t("projects.questionnaires")}</th>
+										<th className="sticky right-0 z-20 bg-white py-2 px-4 border-b text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]" style={{ fontSize: 13 }}>{t("projects.actions")}</th>
 									</tr>
-								)}
-							</tbody>
-						</table>
+								</thead>
+								<tbody className="divide-y divide-gray-200">
+									{rows.map((r) => (
+										<tr
+											key={r.id as any}
+											data-project-row={String(r.id)}
+											className={String(r.id) === highlightId ? "bg-[#fff5c2] transition-colors duration-700" : "transition-colors duration-700"}
+										>
+											<td className="py-2 px-4">
+												<div className="font-medium">{r.name}</div>
+												{r.description ? (
+													<div
+														className="text-xs text-gray-500 max-w-[480px] truncate"
+														title={r.description.substring(0, 30)}
+													>
+														{r.description.substring(0, 30)}
+													</div>
+												) : null}
+												{r.shared_with_me && (
+													<div className="font-semibold  rounded-sm bg-[#711F6C] text-center w-full px-2 py-1 text-xs font-medium text-white">
+														{t("projects.sharedWithMe")}
+													</div>
+												)}
+											</td>
+											<td className="py-2 px-4">
+												<div className="font-semibold  rounded-sm bg-[#165BCA] text-center w-full px-2 py-1 text-xs font-medium text-white">
+													{r.responsible}
+												</div>
+											</td>
+											<td className="py-2 px-4 font-xs" style={{ fontSize: 13 }}>
+												{r.date_updated && formatUpdatedAt(r.date_updated)}
+											</td>
+											<td className="py-2 px-4">
+												<span className="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">
+													{r.responses_count ?? 0} {t("projects.finished")}
+													{(r.responses_count ?? 0) === 1 ? "" : "s"}
+												</span>
+											</td>
+											<td className="sticky right-0 z-10 bg-white py-2 px-4 text-right shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
+												<div className="flex items-center justify-end gap-1">
+													{renderProjectIcons(r)}
+													{renderProjectLink(r)}
+												</div>
+											</td>
+										</tr>
+									))}
+									{!rows.length && (
+										<tr>
+											<td colSpan={5} className="py-6 text-center text-gray-500">
+												{loading ? t("common.loading") : t("projects.no_records")}
+											</td>
+										</tr>
+									)}
+								</tbody>
+							</table>
+						</div>
 					</div>
 				</div>
 
@@ -776,56 +817,54 @@ export default function ProjectsCrud() {
 							</div>
 
 							<div className="flex-1 overflow-auto">
-								<div className="overflow-x-auto -mx-4 sm:mx-0">
-									<table className="min-w-full divide-y divide-gray-300 bg-white">
-									<thead>
-										<tr>
-											<th className="py-2 px-4 border-b text-left">{t("common.createdAt")}</th>
-											<th className="py-2 px-4 border-b text-left">
-												{t("common.finishedAt")}
-											</th>
-											<th className="py-2 px-4 border-b text-left">{t("common.status")}</th>
-											<th className="py-2 px-4 border-b text-left">
-												{t("projects.responsesHistory.preScreening.label")}
-											</th>
-											<th className="py-2 px-4 border-b text-left">
-												{t("projects.responsesHistory.levelReached.label")}
-											</th>
-											<th className="py-2 px-4 border-b text-left">
-												{t("projects.responsesHistory.finalScore.label")}
-											</th>
-											<th className="py-2 px-4 border-b text-center">{t("common.actions")}</th>
-										</tr>
-									</thead>
-									<tbody className="divide-y divide-gray-200">
-										{responsesLoading && (
+								<div className="max-w-full overflow-x-auto">
+									<table className="min-w-[1100px] w-full divide-y divide-gray-300 bg-white">
+										<thead>
 											<tr>
-												<td
-													colSpan={7}
-													className="py-4 text-center text-gray-500"
-												>
-													{t("common.loading")}
-												</td>
+												<th className="py-2 px-4 border-b text-left">{t("common.createdAt")}</th>
+												<th className="py-2 px-4 border-b text-left">
+													{t("common.finishedAt")}
+												</th>
+												<th className="py-2 px-4 border-b text-left">{t("common.status")}</th>
+												<th className="py-2 px-4 border-b text-left">
+													{t("projects.responsesHistory.preScreening.label")}
+												</th>
+												<th className="py-2 px-4 border-b text-left">
+													{t("projects.responsesHistory.levelReached.label")}
+												</th>
+												<th className="py-2 px-4 border-b text-left">
+													{t("projects.responsesHistory.finalScore.label")}
+												</th>
+												<th className="sticky right-0 z-20 bg-white py-2 px-4 border-b text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("common.actions")}</th>
 											</tr>
-										)}
-										{!responsesLoading && !responses.length && (
-											<tr>
-												<td
-													colSpan={7}
-													className="py-4 text-center text-gray-500"
-												>
-													{t("common.noResults")}
-												</td>
-											</tr>
-										)}
-										{!responsesLoading &&
+										</thead>
+										<tbody className="divide-y divide-gray-200">
+											{responsesLoading && (
+												<tr>
+													<td
+														colSpan={7}
+														className="py-4 text-center text-gray-500"
+													>
+														{t("common.loading")}
+													</td>
+												</tr>
+											)}
+											{!responsesLoading && !responses.length && (
+												<tr>
+													<td
+														colSpan={7}
+														className="py-4 text-center text-gray-500"
+													>
+														{t("common.noResults")}
+													</td>
+												</tr>
+											)}
+											{!responsesLoading &&
 											responses.map((response) => {
 												const summary = getPreTriagemSummary(response);
+												// Mesmas cores de risco do relatório (gov.br/ds, RISK_LEVEL_STYLES).
 												const style =
-													summary?.level &&
-														PRE_TRIAGEM_LEVEL_STYLES[summary.level]
-														? PRE_TRIAGEM_LEVEL_STYLES[summary.level]
-														: DEFAULT_PRE_TRIAGEM_STYLE;
+													resolveRiskLevelStyle(null, summary?.level) ?? DEFAULT_PRE_TRIAGEM_STYLE;
 												const formattedScore = summary
 													? formatPreTriagemScore(summary.score)
 													: null;
@@ -878,12 +917,10 @@ export default function ProjectsCrud() {
 														</td>
 														<td className="py-2 px-4">
 															{summary ? (
-																<div
-																	className={`inline-flex flex-col rounded-md px-2.5 py-1 text-xs font-semibold`}
-																>
-																	<span>
+																<div className="inline-flex flex-col items-start gap-1">
+																	<span className={`${reportStyles.badge} ${style.badge}`}>
 																		{summary.level ||
-																			"Pré-triagem"}
+																			"Classificação de Risco"}
 																	</span>
 																	{formattedScore && (
 																		<span className="text-[11px] opacity-80">
@@ -915,7 +952,7 @@ export default function ProjectsCrud() {
 																</span>
 															)}
 														</td>
-														<td className="py-2 px-4 text-center">
+														<td className="sticky right-0 z-10 bg-white py-2 px-4 text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 															{response.status === "FINISHED" ? (<div className="inline-flex items-center gap-2">
 																<a
 																	href={`/responses?responseId=${response.id}&result=true`}
@@ -945,7 +982,7 @@ export default function ProjectsCrud() {
 													</tr>
 												);
 											})}
-									</tbody>
+										</tbody>
 									</table>
 								</div>
 							</div>
@@ -958,7 +995,7 @@ export default function ProjectsCrud() {
 						className="fixed inset-0 bg-black/50 flex items-center justify-center"
 						style={{ zIndex: 10002 }}
 					>
-						<div className="bg-white p-6 rounded-md shadow-lg w-[780px] max-h-[80vh] flex flex-col">
+						<div className="bg-white p-6 rounded-md shadow-lg w-[780px] max-w-[calc(100vw-2rem)] max-h-[80vh] flex flex-col">
 							<div className="flex items-center justify-between mb-4 flex-shrink-0">
 								<div>
 									<h2 className="text-xl font-bold">{t("projects.responsesHistory.sentResponses.label")}</h2>
@@ -994,15 +1031,28 @@ export default function ProjectsCrud() {
 										{responseDetail.answers.map((answer) => {
 											const sessionName =
 												answer.question?.session?.name ?? t("sessions.one");
+											// Questão como foi respondida: o retrato da versão respondida tem prioridade.
 											const questionText =
+												answer.question_snapshot?.text ??
 												answer.question?.text ??
 												answer.question?.code ??
 												t("questions.one");
 											const rawValue =
 												answer.value_parsed ?? answer.value;
+											// Mostra o texto da alternativa (não o value interno) quando a questão tem opções.
+											const optionTextByValue = new Map<string, string>();
+											toOptionArray(answer.question_snapshot?.options ?? answer.question?.options).forEach((opt: any) => {
+												if (opt && typeof opt === "object" && opt.value !== undefined && opt.text) {
+													optionTextByValue.set(String(opt.value), String(opt.text));
+												}
+											});
+											const toDisplay = (value: unknown) =>
+												optionTextByValue.get(String(value)) ?? String(value);
 											const displayValue = Array.isArray(rawValue)
-												? rawValue.join(", ")
-												: rawValue ?? "-";
+												? rawValue.map(toDisplay).join(", ")
+												: rawValue === null || rawValue === undefined || rawValue === ""
+													? "-"
+													: toDisplay(rawValue);
 											return (
 												<li
 													key={answer.id}
@@ -1036,7 +1086,7 @@ export default function ProjectsCrud() {
 						className="fixed inset-0 bg-black/50 flex items-center justify-center"
 						style={{ zIndex: 10001 }}
 					>
-						<div className="bg-white p-6 rounded-md shadow-lg w-[520px]">
+						<div className="bg-white p-6 rounded-md shadow-lg w-[520px] max-w-[calc(100vw-2rem)]">
 							<div className="flex items-center justify-between mb-4">
 								<div>
 									<h2 className="text-xl font-bold">
@@ -1045,6 +1095,11 @@ export default function ProjectsCrud() {
 									{shareModalProject?.name && (
 										<p className="text-sm text-gray-500">
 											{shareModalProject.name}
+										</p>
+									)}
+									{shareModalProject?.owner?.name && (
+										<p className="text-xs text-gray-500">
+											{t("projects.controller")}: {shareModalProject.owner.name}
 										</p>
 									)}
 								</div>
@@ -1065,7 +1120,7 @@ export default function ProjectsCrud() {
 										value={shareInput}
 										onChange={(e) => setShareInput(e.target.value)}
 										className="flex-1 rounded-md border border-gray-300 p-2"
-										placeholder="00000000000"
+										placeholder={t("projects.sharedModal.addShare.placeholder")}
 										disabled={shareActionLoading}
 									/>
 									<button
@@ -1076,7 +1131,23 @@ export default function ProjectsCrud() {
 										{t("common.add")}
 									</button>
 								</div>
+								<p className="text-xs text-gray-600">{t("projects.share_annotations_notice")}</p>
 							</div>
+
+							{shareModalProject?.is_owner && (
+								<div className="mt-3 space-y-1">
+									<label className="text-sm font-medium text-gray-700">
+										{t("projects.revokeObs")}
+									</label>
+									<input
+										value={shareObs}
+										onChange={(e) => setShareObs(e.target.value)}
+										placeholder={t("projects.revokeObs.placeholder")}
+										className="w-full rounded-md border border-gray-300 p-2"
+										disabled={shareActionLoading}
+									/>
+								</div>
+							)}
 
 							<div className="mt-4 max-h-[260px] overflow-y-auto border rounded-md">
 								{shareListLoading ? (
@@ -1091,9 +1162,13 @@ export default function ProjectsCrud() {
 												className="flex items-center justify-between p-3"
 											>
 												<div>
+													{/* Usuário vinculado: e-mail (ou CPF, sem e-mail) e nome completo; sem vínculo, o identificador cru. */}
 													<p className="text-sm font-semibold text-gray-800">
-														{share.social_number}
+														{share.user?.email || share.social_number}
 													</p>
+													{share.user?.name && (
+														<p className="text-xs text-gray-600">{share.user.name}</p>
+													)}
 													{share.date_created && (
 														<p className="text-xs text-gray-400">
 															{t("common.since")}{" "}
@@ -1107,13 +1182,15 @@ export default function ProjectsCrud() {
 														</p>
 													)}
 												</div>
-												<button
-													className="br-button danger"
-													onClick={() => removeShare(share.id)}
-													disabled={shareActionLoading}
-												>
-													{t("common.remove")}
-												</button>
+												{shareModalProject?.is_owner && (
+													<button
+														className="br-button danger"
+														onClick={() => removeShare(share.id)}
+														disabled={shareActionLoading}
+													>
+														{t("common.remove")}
+													</button>
+												)}
 											</li>
 										))}
 									</ul>
