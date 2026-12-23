@@ -2,6 +2,7 @@
 import DefaultLayout from "@/components/Layouts/DefaultLayout";
 import { UseDialog } from "@/contexts/DialogAlertContext";
 import { fetchApi } from "@/service/api";
+import { isStrongPassword } from "@/service/password";
 import { useI18n } from "@/service/language";
 import { IconNames } from "@/types/menu";
 import { User } from "@/types/user";
@@ -27,6 +28,10 @@ export default function ListaUsuarios() {
 		position: "",
 		password: "",
 	});
+
+	const [passwordConfirm, setPasswordConfirm] = useState("");
+	const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+	const [deleteObs, setDeleteObs] = useState("");
 
 	function getIcone(iconName: IconNames) {
 		const IconComponent = (icones as any)[iconName];
@@ -65,6 +70,7 @@ export default function ListaUsuarios() {
 				password: "",
 			});
 		}
+		setPasswordConfirm("");
 		setIsModalOpen(!isModalOpen);
 	};
 
@@ -80,26 +86,41 @@ export default function ListaUsuarios() {
 
 	const filtroBuscaPalavras = unificaPesquisa(filtroBuscaGeral);
 
-	const handleDelete = async (id: string) => {
-		showDialog(
-			t("dlg.attention"),
-			t("admins.delete"),
-			"#1451B4",
-			t("dlg.yes"),
-			"error",
-			async () => {
-				try {
-					const dadosProcesso = await fetchApi("admin/" + id, "DELETE");
-					if (dadosProcesso.ok) fetchUsuarios();
-				} catch (error) {
-					console.log(error);
-				}
-			},
-			true
-		);
+	const openDelete = (id: string) => {
+		setDeleteTarget(id);
+		setDeleteObs("");
+	};
+
+	const confirmDelete = async () => {
+		if (!deleteTarget) return;
+		if (!deleteObs.trim()) {
+			showDialog(t("dlg.attention"), t("admins.deleteObsRequired"), "#1451B4", "OK", "error", () => { });
+			return;
+		}
+		try {
+			const dadosProcesso = await fetchApi("admin/" + deleteTarget, "DELETE", { observacao: deleteObs.trim() });
+			if (dadosProcesso.ok) {
+				setDeleteTarget(null);
+				fetchUsuarios();
+			} else {
+				showDialog(t("dlg.attention"), t("dlg.unableContinue"), "#1451B4", t("dlg.tryAgain"), "error", () => { });
+			}
+		} catch (error) {
+			console.log(error);
+		}
 	};
 
 	const handleSave = async () => {
+		const pwd = editingUser ? editingUser.password : newUser?.password;
+		if (pwd && !isStrongPassword(pwd)) {
+			showDialog(t("dlg.attention"), t("common.passwordPolicy"), "#1451B4", t("dlg.tryAgain"), "error", () => { });
+			return;
+		}
+		if (pwd && pwd !== passwordConfirm) {
+			showDialog(t("dlg.attention"), t("admins.passwordMismatch"), "#1451B4", t("dlg.tryAgain"), "error", () => { });
+			return;
+		}
+
 		let method: "POST" | "PUT";
 		let body: Partial<User> | null = null;
 
@@ -186,15 +207,16 @@ export default function ListaUsuarios() {
 
 				<div className="br-card">
 					<div className="card-content">
-						<div className="mt-4 overflow-x-auto -mx-4 sm:mx-0">
-							<table className="card-content mt-3">
+						<div className="mt-4 max-w-full overflow-x-auto">
+							<table className="card-content mt-3 min-w-[900px] w-full">
 								<thead>
 									<tr>
 										<th className="py-2 px-4 border-b text-left">{t("admins.name")}</th>
 										<th className="py-2 px-4 border-b text-left">{t("admins.email")}</th>
+										<th className="py-2 px-4 border-b text-left">{t("admins.accessLevel")}</th>
 										<th className="py-2 px-4 border-b">{t("admins.created")}</th>
 										<th className="py-2 px-4 border-b">{t("admins.lastAccess")}</th>
-										<th className="py-2 px-4 border-b text-center">{t("admins.actions")}</th>
+										<th className="sticky right-0 z-20 bg-white py-2 px-4 border-b text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("admins.actions")}</th>
 									</tr>
 								</thead>
 								<tbody className="divide-gray-200 divide-y bg-white dark:border-strokedark dark:bg-boxdark">
@@ -212,6 +234,7 @@ export default function ListaUsuarios() {
 												<tr key={index}>
 													<td className="py-2 px-4">{usuario.name}</td>
 													<td className="py-2 px-4">{usuario.email}</td>
+													<td className="py-2 px-4">{usuario.position === "gov.br" ? t("admins.level.govbr") : t("admins.level.admin")}</td>
 													<td className="py-1 px-4 text-center text-sm whitespace-nowrap truncate">
 														{usuario.date_created &&
 															new Date(usuario.date_created).toLocaleString("pt-BR", {
@@ -232,7 +255,7 @@ export default function ListaUsuarios() {
 																minute: "2-digit",
 															})}
 													</td>
-													<td className="py-2 px-4">
+													<td className="sticky right-0 z-10 bg-white py-2 px-4 shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 														<button
 															className="br-button circle mr-3"
 															onClick={() => toggleModal(usuario)}
@@ -242,7 +265,7 @@ export default function ListaUsuarios() {
 														</button>
 														<button
 															className="br-button circle"
-															onClick={() => handleDelete(usuario.id)}
+															onClick={() => openDelete(usuario.id)}
 															title={t("common.delete")}
 														>
 															<i className="fas fa-trash"></i>
@@ -331,17 +354,32 @@ export default function ListaUsuarios() {
 										{!editingUser ? <b className="text-red"> *</b> : null}
 									</label>
 									<input
-										type="text"
+										type="password"
 										name="password"
 										value={editingUser ? editingUser.password : newUser?.password}
 										onChange={handleInputChange}
 										className="mt-1 block w-full rounded-md border border-gray-300 p-2"
 									/>
+									<p className="mt-1 text-xs text-gray-500">{t("common.passwordPolicy")}</p>
 									{editingUser && (
 										<b className="text-red" style={{ fontSize: 12 }}>
 											({t("admins.passOptional")})
 										</b>
 									)}
+								</div>
+
+								<div>
+									<label className="block mb-1">
+										{t("admins.passwordConfirm")}
+										{!editingUser ? <b className="text-red"> *</b> : null}
+									</label>
+									<input
+										type="password"
+										name="passwordConfirm"
+										value={passwordConfirm}
+										onChange={(e) => setPasswordConfirm(e.target.value)}
+										className="mt-1 block w-full rounded-md border border-gray-300 p-2"
+									/>
 								</div>
 							</div>
 
@@ -358,6 +396,35 @@ export default function ListaUsuarios() {
 									onClick={handleSave}
 								>
 									{editingUser ? t("common.save") : t("common.add")}
+								</button>
+							</div>
+						</div>
+					</div>
+				)}
+
+				{deleteTarget && (
+					<div
+						style={{ zIndex: 9999, backgroundColor: "rgba(0, 0, 0, 0.5)" }}
+						className="fixed inset-0 flex items-center justify-center"
+					>
+						<div className="bg-white p-6 rounded-md shadow-lg w-[480px] max-w-[95vw]">
+							<h2 className="text-lg font-bold mb-2">{t("common.delete")}</h2>
+							<p className="text-sm text-gray-600 mb-3">{t("admins.delete")}</p>
+							<label className="block mb-1 text-sm">
+								{t("admins.deleteObs")}<b className="text-red"> *</b>
+							</label>
+							<input
+								type="text"
+								value={deleteObs}
+								onChange={(e) => setDeleteObs(e.target.value)}
+								className="mt-1 block w-full rounded-md border border-gray-300 p-2"
+							/>
+							<div className="flex justify-end gap-2 mt-4">
+								<button className="br-button secondary" onClick={() => setDeleteTarget(null)}>
+									{t("common.cancel")}
+								</button>
+								<button className="br-button danger" onClick={confirmDelete}>
+									{t("common.delete")}
 								</button>
 							</div>
 						</div>

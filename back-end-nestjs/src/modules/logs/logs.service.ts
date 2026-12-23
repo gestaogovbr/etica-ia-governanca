@@ -12,12 +12,32 @@ import {
 import { Log } from './entities/log.entity';
 import { GetLogsQueryDto } from './dto/get-logs-query.dto';
 
+const SENSITIVE_VALUE = 'DADO SENSIVEL';
+
+// Chaves (case-insensitive) cujo valor nunca e persistido nem exibido.
+const FULL_MASK_KEYS = new Set([
+  'password',
+  'senha',
+  'token',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'authorization',
+  'secret',
+  'client_secret',
+  'code_verifier',
+]);
+
+// Identificadores pessoais: mantem os ultimos 4 caracteres para correlacao
+// (ex.: CPF usado em compartilhamento de projeto).
+const PARTIAL_MASK_KEYS = new Set(['social_number', 'cpf']);
+
 @Injectable()
 export class LogsService {
   constructor(@InjectRepository(Log) private repo: Repository<Log>) {}
 
   async write(entry: Partial<Log>) {
-    const log = this.repo.create(entry);
+    const log = this.repo.create(this.sanitizeLogEntry(entry));
     return this.repo.save(log);
   }
 
@@ -46,10 +66,61 @@ export class LogsService {
     if (q.module) where.module = q.module;
     if (dateWhere) where.date_created = dateWhere;
 
-    return this.repo.find({
+    const rows = await this.repo.find({
       where,
       order: { date_created: 'DESC', id: 'DESC' },
       take: limit,
     });
+
+    return rows.map((log) => this.sanitizeLogEntry(log));
+  }
+
+  private sanitizeLogEntry<T extends Partial<Log>>(entry: T): T {
+    return {
+      ...entry,
+      detail: this.sanitizeSensitiveJson(this.toPlainJson(entry.detail)),
+    };
+  }
+
+  // Normaliza para JSON puro (Date vira string ISO, undefined some) antes de percorrer.
+  private toPlainJson(value: any): any {
+    if (value === undefined || value === null) return value;
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch {
+      return value;
+    }
+  }
+
+  private sanitizeSensitiveJson(value: any): any {
+    if (Array.isArray(value)) {
+      return value.map((item) => this.sanitizeSensitiveJson(item));
+    }
+
+    if (!value || typeof value !== 'object') {
+      return value;
+    }
+
+    return Object.entries(value).reduce<Record<string, any>>(
+      (acc, [key, item]) => {
+        const normalizedKey = key.toLowerCase();
+        if (FULL_MASK_KEYS.has(normalizedKey)) {
+          acc[key] = SENSITIVE_VALUE;
+        } else if (PARTIAL_MASK_KEYS.has(normalizedKey)) {
+          acc[key] = this.partialMask(item);
+        } else {
+          acc[key] = this.sanitizeSensitiveJson(item);
+        }
+        return acc;
+      },
+      {},
+    );
+  }
+
+  private partialMask(value: any) {
+    if (typeof value !== 'string' || !value) return SENSITIVE_VALUE;
+    return value.length <= 4
+      ? SENSITIVE_VALUE
+      : `***${value.slice(-4)}`;
   }
 }

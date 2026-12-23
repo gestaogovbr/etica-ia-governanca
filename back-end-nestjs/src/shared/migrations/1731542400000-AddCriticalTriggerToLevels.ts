@@ -7,7 +7,7 @@ export class AddCriticalTriggerToLevels1731542400000
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "classification_levels" ADD COLUMN "critical_trigger_threshold" integer`,
+      `ALTER TABLE "classification_levels" ADD COLUMN IF NOT EXISTS "critical_trigger_threshold" integer`,
     );
 
     await queryRunner.query(`
@@ -22,7 +22,7 @@ export class AddCriticalTriggerToLevels1731542400000
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "classification_levels" DROP COLUMN "critical_trigger_threshold"`,
+      `ALTER TABLE "classification_levels" DROP COLUMN IF EXISTS "critical_trigger_threshold"`,
     );
   }
 }

@@ -7,6 +7,8 @@ import {
   IsString,
 } from 'class-validator';
 
+// Sem valores iniciais: o banco aplica os padroes na criacao e um PUT parcial
+// (PartialType) nao pode redefinir campos ausentes (is_critical, order, active).
 export class CreateQuestionDto {
   @IsNumber({}, { message: 'common.fieldsNotNull' })
   session_id: number;
@@ -29,7 +31,7 @@ export class CreateQuestionDto {
 
   @IsOptional()
   @IsNumber()
-  order?: number = 0;
+  order?: number;
 
   @IsOptional()
   options?: any;
@@ -47,9 +49,9 @@ export class CreateQuestionDto {
 
   @IsOptional()
   @IsBoolean()
-  is_critical?: boolean = false;
+  is_critical?: boolean;
 
   @IsOptional()
   @IsBoolean()
-  active?: boolean = true;
+  active?: boolean;
 }

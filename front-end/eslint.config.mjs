@@ -1,10 +1,16 @@
 import pluginJs from "@eslint/js";
 import pluginReact from "eslint-plugin-react";
+import pluginReactHooks from "eslint-plugin-react-hooks";
+import pluginNext from "@next/eslint-plugin-next";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 import globals from "globals";
 
 export default [
+  {
+    plugins: { "@next/next": pluginNext },
+    rules: pluginNext.configs.recommended.rules,
+  },
   {
     files: ["src/**/*.{ts,tsx,js,jsx}"],
     languageOptions: {
@@ -13,11 +19,14 @@ export default [
       sourceType: "module",
       globals: { ...globals.browser, ...globals.es2021 },
     },
-    plugins: { "@typescript-eslint": tsPlugin, react: pluginReact },
+    plugins: {
+      "@typescript-eslint": tsPlugin,
+      react: pluginReact,
+      "react-hooks": pluginReactHooks,
+    },
     settings: { react: { version: "detect" } },
     rules: {
       ...pluginJs.configs.recommended.rules,
-      // habilita regras TS (v6)
       ...tsPlugin.configs.recommended.rules,
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",

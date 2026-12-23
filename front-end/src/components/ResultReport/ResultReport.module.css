@@ -1,0 +1,413 @@
+/*
+ * Relatório de resultado — tela. Tokens do gov.br/ds (@govbr-ds/core) já
+ * declarados em src/css/style.css, com fallback para os mesmos valores de
+ * reportTokens.ts (PDF). Base 16px, escala Major Second (1,125), Rawline.
+ */
+.report {
+	--rpt-primary: var(--blue-warm-vivid-70, #1351b4);
+	--rpt-primary-dark: var(--blue-warm-vivid-80, #0c326f);
+	--rpt-primary-darker: var(--blue-warm-vivid-90, #071d41);
+	--rpt-info-bg: var(--blue-warm-vivid-5, #edf5ff);
+	--rpt-info-border: var(--blue-warm-vivid-10, #d4e5ff);
+	--rpt-success-bg: var(--green-cool-vivid-5, #e3f5e1);
+	--rpt-success: var(--green-cool-vivid-50, #168821);
+	--rpt-text: var(--gray-80, #333);
+	--rpt-text-secondary: var(--gray-60, #636363);
+	--rpt-text-muted: var(--gray-70, #555);
+	--rpt-border: var(--gray-20, #ccc);
+	--rpt-border-light: var(--gray-10, #e6e6e6);
+	--rpt-table-head: var(--gray-2, #f8f8f8);
+	--rpt-white: var(--pure-0, #fff);
+	/* Tag "Gatilho crítico": cor mais severa do esquema de risco do relatório (Risco Excessivo),
+	   --red-vivid-70 oficial do gov.br/ds (o token local diverge). */
+	--rpt-critical: #8b0a03;
+	--rpt-font: var(--font-family-base, Rawline, Raleway, sans-serif);
+	--rpt-fs-label: 12px;
+	--rpt-fs-down-01: 14.22px;
+	--rpt-fs-base: 16px;
+	--rpt-fs-up-01: 18px;
+	--rpt-fs-up-02: 20.25px;
+	--rpt-fs-up-03: 22.78px;
+	--rpt-fs-up-04: 25.63px;
+	--rpt-fs-up-05: 28.83px;
+	--rpt-lh-low: 1.15;
+	--rpt-lh-medium: 1.45;
+	--rpt-sp-1: 8px;
+	--rpt-sp-1h: 12px;
+	--rpt-sp-2: 16px;
+	--rpt-sp-2h: 20px;
+	--rpt-sp-3: 24px;
+	--rpt-sp-4: 32px;
+	--rpt-sp-5: 40px;
+	--rpt-radius-sm: 4px;
+	--rpt-radius-md: 8px;
+
+	font-family: var(--rpt-font);
+	font-size: var(--rpt-fs-base);
+	font-weight: 400;
+	line-height: var(--rpt-lh-medium);
+	color: var(--rpt-text);
+	max-width: 860px;
+	margin: 0 auto;
+	padding: var(--rpt-sp-4) var(--rpt-sp-2) var(--rpt-sp-5);
+}
+/* O CSS global (style.css) dá 18px e cor própria a todo <p> em telas largas;
+ * dentro do relatório o parágrafo herda o tamanho/cor do contexto (16px base).
+ * :where() mantém a especificidade baixa para as classes (.lead, .muted, .eyebrow…)
+ * continuarem valendo. */
+.report :where(p) {
+	margin: 0;
+	font-size: inherit;
+	line-height: inherit;
+	color: inherit;
+}
+.report h1,
+.report h2,
+.report h3 { margin: 0; line-height: var(--rpt-lh-low); }
+.report a { color: var(--rpt-primary); }
+
+/* Rótulo: único uso de caixa-alta (equivale ao h6 do DS) */
+.label {
+	display: block;
+	font-size: var(--rpt-fs-label, 12px);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--rpt-text-secondary, #636363);
+	margin-bottom: 4px;
+}
+.labelInline { display: inline; margin-right: 4px; }
+.labelLight { color: rgba(255, 255, 255, 0.85); }
+
+/* ---------- Hero (diagnóstico) ---------- */
+.hero {
+	background: linear-gradient(90deg, var(--rpt-primary) 0%, var(--rpt-primary-dark) 60%, var(--rpt-primary-darker) 100%);
+	color: var(--rpt-white);
+	border-radius: var(--rpt-radius-md);
+	padding: var(--rpt-sp-4);
+}
+.eyebrow {
+	font-size: var(--rpt-fs-down-01);
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.85);
+	margin-bottom: var(--rpt-sp-1);
+}
+.title {
+	font-size: var(--rpt-fs-up-05);
+	font-weight: 500;
+	color: var(--rpt-white);
+}
+.title span { display: block; }
+.levelLine { font-weight: 700; }
+.lead {
+	margin-top: var(--rpt-sp-2h);
+	font-size: var(--rpt-fs-up-01);
+	color: rgba(255, 255, 255, 0.85);
+}
+.infoPanel {
+	margin-top: var(--rpt-sp-4);
+	background: rgba(255, 255, 255, 0.16);
+	border-radius: var(--rpt-radius-sm);
+	padding: var(--rpt-sp-3);
+}
+.infoTitle {
+	font-size: var(--rpt-fs-up-02);
+	font-weight: 700;
+	color: var(--rpt-white);
+	margin-bottom: var(--rpt-sp-2h);
+}
+.infoGrid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--rpt-sp-2h) var(--rpt-sp-3);
+}
+.infoWide { grid-column: 1 / -1; }
+.infoValue { color: var(--rpt-white); overflow-wrap: anywhere; }
+/* Badge de nível de risco — também usado fora do relatório (revisão da triagem,
+ * histórico do projeto), por isso com fallback para quem não está dentro de .report. */
+.badge {
+	display: inline-block;
+	border-radius: 999px;
+	padding: 2px 10px;
+	font-size: var(--rpt-fs-down-01, 14.22px);
+	font-weight: 600;
+	line-height: 1.45;
+}
+.note {
+	margin-top: var(--rpt-sp-2);
+	font-size: var(--rpt-fs-down-01);
+	color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---------- Indicadores ---------- */
+.kpis {
+	display: flex;
+	gap: var(--rpt-sp-2);
+	margin-top: var(--rpt-sp-3);
+}
+.kpi {
+	flex: 1 1 0;
+	border: 1px solid var(--rpt-border);
+	border-radius: var(--rpt-radius-md);
+	padding: var(--rpt-sp-2h) var(--rpt-sp-3);
+	background: var(--rpt-white);
+}
+.kpiInfo { background: var(--rpt-info-bg); border-color: var(--rpt-info-border); }
+.kpiInfo .label { color: var(--rpt-primary); }
+.big {
+	font-size: var(--rpt-fs-up-04);
+	font-weight: 600;
+	line-height: var(--rpt-lh-low);
+	margin: var(--rpt-sp-1) 0 4px;
+}
+.unit { font-size: var(--rpt-fs-base); font-weight: 400; }
+.sub { color: var(--rpt-text-secondary); font-size: var(--rpt-fs-down-01); }
+.kpiText { margin-top: var(--rpt-sp-1); }
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--rpt-sp-1h);
+	margin-top: var(--rpt-sp-3);
+}
+.actionCheck { display: inline-flex; align-items: center; margin: 0; }
+.actionSwitch { margin-left: auto; }
+
+/* ---------- Anotações: âncoras "SUA RESPOSTA" / "Informações gerais" ---------- */
+/* Botões fora do DS recebem o estilo global "button:not(.br-button):not([class*=br-])"
+   (pílula de 40px, fonte maior, nowrap); os seletores abaixo são mais específicos. */
+.report .answer button.anchor {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	min-height: 22px;
+	border: 1px dashed var(--rpt-primary);
+	border-radius: 4px;
+	background: transparent;
+	padding: 0 4px;
+	cursor: pointer;
+	color: var(--rpt-primary);
+	font-size: var(--rpt-fs-label);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	vertical-align: baseline;
+}
+.report .answer button.anchor:hover { background: var(--rpt-info-bg); background-image: none; }
+.report .answer button.anchor:focus-visible,
+.report .infoTitle button.infoAnchor:focus-visible { outline: 3px solid #c2850c; outline-offset: 2px; }
+/* Depois de fechar a gaveta de anotações arrastando (toque), o hover "grudado" fica neutro até o
+   próximo toque (AnnotationPanel: data-suppress-hover). */
+.report .answer button.anchor:not(.anchorActive)[data-suppress-hover]:hover { background: transparent; }
+.report .infoTitle button.infoAnchor[data-suppress-hover]:hover:not(:focus-visible) {
+	border-color: transparent;
+	background: transparent;
+}
+/* Com threads abertos: cores de alerta do gov.br/ds (yellow-vivid 5/20/70). */
+.report .answer button.anchor.anchorActive {
+	border-style: solid;
+	border-color: #ffcd07;
+	background: #fff5c2;
+	color: #5c4809;
+}
+.bubble {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: var(--rpt-primary);
+	color: var(--rpt-white);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0;
+}
+/* Sem contorno; o tracejado aparece só no hover e no foco. */
+.report .infoTitle button.infoAnchor {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: auto;
+	background: transparent;
+	border: 1px dashed transparent;
+	border-radius: 4px;
+	padding: 0 6px;
+	color: inherit;
+	font: inherit;
+	white-space: normal;
+	text-align: left;
+	cursor: pointer;
+}
+.report .infoTitle button.infoAnchor:hover,
+.report .infoTitle button.infoAnchor:focus-visible {
+	border-color: rgba(255, 255, 255, 0.85);
+	background: rgba(255, 255, 255, 0.12);
+	background-image: none;
+}
+.infoAnchor .bubble { background: var(--rpt-white); color: var(--rpt-primary-dark); }
+.code { color: var(--rpt-text-secondary); }
+.points { margin-top: 4px; font-size: var(--rpt-fs-down-01); color: var(--rpt-text-secondary); }
+
+/* ---------- Blocos ---------- */
+.block { margin-top: var(--rpt-sp-5); }
+.h2 {
+	font-size: var(--rpt-fs-up-03);
+	font-weight: 600;
+	margin-bottom: var(--rpt-sp-1h);
+}
+.muted { color: var(--rpt-text-secondary); }
+.sectionTitle {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--rpt-sp-2);
+	border-bottom: 2px solid var(--rpt-primary);
+	padding-bottom: var(--rpt-sp-1);
+	margin: var(--rpt-sp-3) 0 var(--rpt-sp-2);
+}
+.h3 { font-size: var(--rpt-fs-up-02); font-weight: 700; }
+.score { color: var(--rpt-text-secondary); font-size: var(--rpt-fs-down-01); white-space: nowrap; }
+
+/* ---------- Tabela (br-table) ---------- */
+.table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	border: 1px solid var(--rpt-border);
+	border-radius: var(--rpt-radius-md);
+	overflow: hidden;
+	table-layout: fixed;
+}
+.table th {
+	text-align: left;
+	font-size: var(--rpt-fs-label);
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	font-weight: 600;
+	color: var(--rpt-text-secondary);
+	padding: var(--rpt-sp-1h) var(--rpt-sp-2);
+	background: var(--rpt-table-head);
+	border-bottom: 1px solid var(--rpt-border);
+}
+.table td {
+	vertical-align: top;
+	padding: var(--rpt-sp-1h) var(--rpt-sp-2);
+	border-bottom: 1px solid var(--rpt-border-light);
+	font-size: var(--rpt-fs-base);
+	font-weight: 400;
+}
+.table tbody tr:last-child td { border-bottom: none; }
+.colQ { width: 55%; }
+.colR { width: 45%; }
+.tdR { background: var(--rpt-info-bg); }
+.tdOk { background: var(--rpt-success-bg); }
+/* Enunciado sem destaque: mesmo tamanho e peso da coluna ao lado. */
+.question { font-weight: 400; margin-bottom: var(--rpt-sp-1h); }
+.question + .question { margin-top: var(--rpt-sp-2); }
+.answer { font-weight: 400; }
+.answerList { margin: 4px 0 0; padding-left: var(--rpt-sp-2h); }
+.answerList li { margin-bottom: 4px; }
+.textList { margin: 0; padding-left: var(--rpt-sp-2h); }
+.textList li { margin-bottom: var(--rpt-sp-1); }
+.support {
+	margin-top: var(--rpt-sp-2);
+	padding-top: var(--rpt-sp-1h);
+	border-top: 1px solid var(--rpt-info-border);
+	font-size: var(--rpt-fs-down-01);
+}
+.support a { overflow-wrap: anywhere; }
+
+/* ---------- Desempenho por seção ---------- */
+.bar { margin-bottom: var(--rpt-sp-2); }
+.barRow {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: var(--rpt-sp-2);
+	margin-bottom: 4px;
+}
+.barName { font-weight: 500; }
+.barPct { font-weight: 600; color: var(--rpt-primary); }
+.track { height: 8px; background: var(--rpt-border-light); border-radius: 999px; overflow: hidden; }
+/* Cor pela faixa do percentual: barColor() em reportTokens.ts, aplicada inline. */
+.fill { height: 100%; background: var(--rpt-primary); border-radius: 999px; }
+.pts { color: var(--rpt-text-secondary); font-size: var(--rpt-fs-down-01); margin-top: 4px; }
+
+/* ---------- Recursos / listas ---------- */
+.resourceGroup { margin-top: var(--rpt-sp-2); }
+/* Nome da seção no mesmo peso/tamanho dos nomes das barras logo acima. */
+.resourceGroup h4 {
+	margin: 0 0 var(--rpt-sp-1);
+	font-size: var(--rpt-fs-base);
+	font-weight: 500;
+	line-height: var(--rpt-lh-medium);
+}
+.plainList { padding-left: var(--rpt-sp-2h); margin: 0; }
+.plainList li { margin-bottom: var(--rpt-sp-1); }
+
+/* ---------- Escala de aderência (mesma moldura das tabelas, sem cabeçalho) ---------- */
+.scale {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	border: 1px solid var(--rpt-border);
+	border-radius: var(--rpt-radius-md);
+	overflow: hidden;
+	margin-top: var(--rpt-sp-2);
+	table-layout: fixed;
+}
+.scale td {
+	padding: var(--rpt-sp-1h) var(--rpt-sp-2);
+	border-bottom: 1px solid var(--rpt-border-light);
+	vertical-align: top;
+	font-weight: 400;
+}
+.scale tr:last-child td { border-bottom: none; }
+.scaleLevel { width: 14%; color: var(--rpt-text-secondary); white-space: nowrap; }
+.scaleTitle { width: 26%; }
+.scaleBand { width: 18%; color: var(--rpt-text-secondary); font-size: var(--rpt-fs-down-01); }
+.scaleCurrent td { background: var(--rpt-info-bg); }
+.scaleCurrent .scaleLevel { color: var(--rpt-primary); font-weight: 600; }
+.scaleCurrent .scaleTitle { font-weight: 500; }
+.scaleNote { margin-top: var(--rpt-sp-1h); font-size: var(--rpt-fs-down-01); color: var(--rpt-text-secondary); }
+.tag {
+	display: inline-block;
+	font-size: var(--rpt-fs-label);
+	font-weight: 600;
+	color: var(--rpt-white);
+	background: var(--rpt-primary);
+	border-radius: 999px;
+	padding: 2px 10px;
+	margin-left: var(--rpt-sp-1);
+	vertical-align: middle;
+}
+.tagCritical { background: var(--rpt-critical); }
+
+/* ---------- Tela estreita (só a tela; o PDF tem layout próprio) ---------- */
+@media (max-width: 640px) {
+	.report { padding-left: var(--rpt-sp-1h); padding-right: var(--rpt-sp-1h); }
+	.hero { padding: var(--rpt-sp-3); }
+	.infoGrid { grid-template-columns: 1fr; }
+	.kpis { flex-direction: column; }
+	.sectionTitle { flex-direction: column; align-items: flex-start; gap: 4px; }
+	.table thead { display: none; }
+	.table,
+	.table tbody,
+	.table tr,
+	.table td { display: block; width: 100%; }
+	.table td { border-bottom: none; }
+	.table tr { border-bottom: 1px solid var(--rpt-border-light); }
+	.table tbody tr:last-child { border-bottom: none; }
+	.scale,
+	.scale tbody,
+	.scale tr,
+	.scale td { display: block; width: 100%; }
+	.scale td { border-bottom: none; padding-top: 4px; padding-bottom: 4px; }
+	.scale tr { border-bottom: 1px solid var(--rpt-border-light); padding: var(--rpt-sp-1) 0; }
+	.scale tbody tr:last-child { border-bottom: none; }
+}

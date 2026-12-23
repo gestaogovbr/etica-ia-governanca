@@ -1,0 +1,517 @@
+/*
+ * Painel de anotações (drawer >= 992px, sheet < 992px, docked na tela cheia).
+ * Camadas: acima do cabeçalho/sidebar (99) e da tela cheia (10000); abaixo do
+ * HelpTooltip (10050), dos modais do formulário (999999+) e do Alert.
+ */
+.overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 10010;
+}
+.scrim {
+	position: absolute;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.45);
+	/* Acompanha a gaveta: clareia ao arrastar e some junto com ela. */
+	transition: opacity 200ms ease;
+}
+.scrimDragging {
+	transition: none;
+}
+.panel {
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+	color: #333;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.drawer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: min(460px, 100vw);
+	box-shadow: -8px 0 24px rgba(0, 0, 0, 0.18);
+}
+.sheet {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	/* Altura constante, qualquer que seja o número de anotações (nada pula ao carregar). */
+	height: 85dvh;
+	border-radius: 16px 16px 0 0;
+	box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
+	/* Volta à altura original ao soltar antes do limiar. */
+	transition: transform 200ms ease;
+}
+.sheetDragging {
+	transition: none;
+	user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.sheet,
+	.scrim {
+		transition: none;
+	}
+}
+/* Barrinha e cabeçalho da gaveta: o gesto de arrastar é do painel, não da página. */
+.dragZone {
+	touch-action: none;
+	cursor: grab;
+}
+.sheetDragging .dragZone {
+	cursor: grabbing;
+}
+.handleZone {
+	flex: none;
+	padding: 8px 0 4px;
+}
+.docked {
+	height: 100%;
+	min-height: 0;
+	border-left: 1px solid #e6e6e6;
+}
+.handle {
+	width: 48px;
+	height: 5px;
+	border-radius: 999px;
+	background: #ccc;
+	margin: 0 auto;
+}
+.header {
+	flex: none;
+	padding: 12px 16px;
+	border-bottom: 1px solid #e6e6e6;
+}
+.headerTop {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+.title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+	color: #071d41;
+}
+.nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 8px;
+	font-size: 13px;
+	color: #555;
+}
+.context {
+	margin-top: 8px;
+}
+.session {
+	margin: 0;
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: #636363;
+}
+.question {
+	margin: 2px 0 0;
+	font-weight: 600;
+	color: #333;
+}
+.code {
+	color: #636363;
+	font-weight: 400;
+}
+.answerLine {
+	margin: 4px 0 0;
+	color: #555;
+}
+.body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 12px 16px;
+}
+.info {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border-left: 4px solid #155bcb;
+	background: #edf5ff;
+	color: #071d41;
+}
+.muted {
+	margin: 0 0 12px;
+	color: #636363;
+}
+.threads {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+/* ---- Cartões: cada thread em cinza-claro (gray-5), destacado do restante fixo do painel ---- */
+.card {
+	margin: 0 0 12px;
+	padding: 12px;
+	border-radius: 8px;
+	background: #f0f0f0;
+}
+/* Tópicos entram com um fade curto (no lugar do cartão de carregamento). */
+.cardEnter {
+	animation: annotationCardIn 180ms ease-out;
+}
+@keyframes annotationCardIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+/* Cartão de carregamento: mesma forma de um tópico (autor, texto, campo "Responder…"). */
+.skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.skeletonLine,
+.skeletonBox {
+	display: block;
+	border-radius: 6px;
+	background: #e2e2e2;
+	animation: annotationSkeletonPulse 1.2s ease-in-out infinite;
+}
+.skeletonLine {
+	height: 12px;
+}
+.skeletonBox {
+	height: 40px;
+	margin-top: 4px;
+	background: #e8e8e8;
+}
+@keyframes annotationSkeletonPulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.55;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.cardEnter,
+	.skeletonLine,
+	.skeletonBox {
+		animation: none;
+	}
+}
+.cardResolved {
+	background: #f8f8f8;
+	color: #555;
+}
+.newCard {
+	background: #f8f8f8;
+	border: 1px solid #e6e6e6;
+}
+.newTitle {
+	margin: 0 0 8px;
+	font-weight: 600;
+	color: #071d41;
+}
+.highlight {
+	outline: 2px solid #ffcd07;
+	outline-offset: 2px;
+}
+.resolvedHeader {
+	display: flex;
+	margin: 0 0 8px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid #e6e6e6;
+	font-size: 12px;
+	font-weight: 600;
+	color: #154c21;
+}
+.entry + .entry {
+	margin-top: 10px;
+	padding-top: 10px;
+	border-top: 1px solid #dcdcdc;
+}
+.reply {
+	padding-left: 14px;
+}
+.replyComposer {
+	margin-top: 10px;
+}
+.meta {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	color: #333;
+}
+.metaText {
+	min-width: 0;
+	flex: 1;
+	padding-top: 4px;
+}
+.date {
+	color: #636363;
+	font-weight: 400;
+}
+/* Mesmo tamanho na leitura e na caixa de texto (o global de <p> daria 18px). */
+.text {
+	margin: 4px 0 0;
+	font-size: 16px;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.mention {
+	color: #0c326f;
+	background: #d4e5ff;
+	border-radius: 3px;
+}
+.inlineLink {
+	color: #1351b4;
+	text-decoration: underline;
+	overflow-wrap: anywhere;
+}
+.links {
+	list-style: none;
+	margin: 4px 0 0;
+	padding: 0;
+	overflow-wrap: anywhere;
+}
+.links li::before {
+	content: "\203A  ";
+	color: #636363;
+}
+.links a {
+	color: #1351b4;
+	text-decoration: underline;
+}
+.host {
+	color: #636363;
+	font-size: 12px;
+}
+.resolved {
+	margin-top: 4px;
+}
+/* Mais específico que o global "button:not(.br-button):not([class*=br-])". */
+.panel .body button.resolvedToggle {
+	height: auto;
+	font-size: inherit;
+	border-radius: 4px;
+	background: none;
+	border: 0;
+	padding: 4px 0;
+	margin-bottom: 8px;
+	color: #1351b4;
+	font-weight: 600;
+	cursor: pointer;
+}
+.composer {
+	margin: 0;
+}
+
+/* ---- Caixa de texto (AnnotationInput): destaque atrás do textarea, com o mesmo texto ---- */
+.inputBox {
+	border: 1px solid #888;
+	border-radius: 8px;
+	background: #fff;
+}
+.inputBox:focus-within {
+	outline: 3px solid #c2850c;
+	outline-offset: 1px;
+}
+/* O foco aparece só no contorno da caixa: sem o anel global de textarea:focus no campo. */
+.inputBox .inputTextarea:focus,
+.inputBox .inputTextarea:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+.inputField {
+	position: relative;
+}
+/* Camada e textarea precisam medir o texto igual (o global dá peso 500 ao textarea). */
+.inputBackdrop,
+.inputTextarea {
+	box-sizing: border-box;
+	margin: 0;
+	border: 0;
+	padding: 8px 10px;
+	font-family: inherit;
+	font-size: 16px;
+	font-weight: 400;
+	line-height: 1.45;
+	letter-spacing: normal;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+	word-break: break-word;
+}
+.inputBackdrop {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	color: transparent;
+	pointer-events: none;
+}
+/* O DS dá padding lateral ao <mark>, o que desloca o destaque em relação ao texto. */
+.inputBackdrop mark {
+	margin: 0;
+	padding: 0;
+	color: transparent;
+	border-radius: 3px;
+}
+.markMention {
+	background: #d4e5ff;
+}
+.markLink {
+	background: #d8f0dc;
+}
+.markLinkUnsafe {
+	background: #fde0db;
+}
+.inputTextarea {
+	position: relative;
+	display: block;
+	width: 100%;
+	min-height: 40px;
+	resize: none;
+	background: transparent;
+	color: #333;
+	outline: none;
+}
+.inputFooter {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 6px 6px 10px;
+	border-top: 1px solid #eee;
+}
+.inputInfo {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+/* Dica de envio (Ctrl+Enter): discreta e numa linha só. */
+.submitHint {
+	min-width: 0;
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 12px;
+	color: #636363;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.inputActions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+.linkChip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #edf5ff;
+	color: #0c326f;
+	font-size: 12px;
+	line-height: 1.3;
+}
+.linkWarning {
+	font-size: 12px;
+	color: #b50909;
+}
+.mentionList {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 100%;
+	z-index: 2;
+	list-style: none;
+	margin: 2px 0 0;
+	padding: 4px 0;
+	max-height: 220px;
+	overflow-y: auto;
+	background: #fff;
+	border: 1px solid #ccc;
+	border-radius: 6px;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
+}
+.mentionList li {
+	padding: 6px 12px;
+	cursor: pointer;
+}
+.mentionActive,
+.mentionList li:hover {
+	background: #edf5ff;
+	color: #071d41;
+}
+.counter {
+	font-size: 12px;
+	color: #636363;
+}
+.counterOver {
+	color: #b50909;
+	font-weight: 600;
+}
+.notice {
+	margin: 6px 0 0;
+	font-size: 12px;
+	color: #555;
+}
+/* Folga ao rolar para mostrar o rodapé da caixa ou o aviso da nova anotação. */
+.inputFooter,
+.notice {
+	scroll-margin-bottom: 16px;
+}
+.fieldError {
+	margin: 4px 0 0;
+	color: #b50909;
+	font-size: 13px;
+}
+
+/* [Anotar] só com ícone e a quantidade de threads abertos (badge fora do círculo). */
+.annotateWrap {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+}
+/* Centro óptico do balão com a cauda: um pouco abaixo do centro geométrico. */
+.annotateIcon {
+	position: relative;
+	top: 0.1em;
+}
+.countBadge {
+	position: absolute;
+	top: -6px;
+	right: -8px;
+	box-sizing: border-box;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 5px;
+	border: 2px solid #fff;
+	border-radius: 999px;
+	background: #1351b4;
+	color: #fff;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+	pointer-events: none;
+}

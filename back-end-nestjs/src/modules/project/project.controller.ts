@@ -10,12 +10,10 @@ import {
   Post,
   Put,
   Req,
-  UseGuards,
 } from '@nestjs/common';
 import { ProjectService } from './project.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ProjectShareDto } from './dto/project-share.dto';
 import { ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiForbiddenResponse, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { ProjectCreateSuccess, ProjectDeleteSuccess, ProjectForbiddenError, ProjectGetMultipleSuccess, ProjectGetSingleSuccess, ProjectNotFoundError, ProjectShareCreateSuccess, ProjectShareDeleteSuccess, ProjectShareGetSuccess, ProjectUpdateSuccess } from 'src/shared/config/swagger/responses/projects';
@@ -25,7 +23,6 @@ import { InternalServerError, UnauthorizedError } from 'src/shared/config/swagge
 @ApiBearerAuth("JWT-auth")
 @ApiUnauthorizedResponse(UnauthorizedError)
 @ApiInternalServerErrorResponse(InternalServerError)
-@UseGuards(JwtAuthGuard)
 @Controller('projects')
 export class ProjectController {
   constructor(private readonly service: ProjectService) { }
@@ -70,6 +67,14 @@ export class ProjectController {
   @ApiNotFoundResponse(ProjectNotFoundError)
   remove(@Param('id') id: number, @Req() req: any) {
     return this.service.remove(Number(id), req.user);
+  }
+
+  @Get(':id/participants')
+  @ApiOperation({ summary: "List who can be mentioned in annotations: owner and active guests with an account, except the requester" })
+  @ApiForbiddenResponse(ProjectForbiddenError)
+  @ApiNotFoundResponse(ProjectNotFoundError)
+  listParticipants(@Param('id') id: number, @Req() req: any) {
+    return this.service.listParticipants(Number(id), req.user);
   }
 
   @Get(':id/shares')

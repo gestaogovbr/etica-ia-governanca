@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ActorService } from './actor.service';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 import { CreateActorDto } from './dto/create-actor.dto';
 import { UpdateActorDto } from './dto/update-actor.dto';
 import { ApiBearerAuth, ApiBody, ApiInternalServerErrorResponse, ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiUnauthorizedResponse } from '@nestjs/swagger';
@@ -28,7 +28,7 @@ const NotFoundResponse = {
 @ApiBearerAuth("JWT-auth")
 @ApiUnauthorizedResponse(UnauthorizedError)
 @ApiInternalServerErrorResponse(InternalServerError)
-@UseGuards(JwtAuthGuard)
+@UseGuards(AdminGuard)
 @Controller('actors')
 export class ActorController {
   constructor(private readonly service: ActorService) { }

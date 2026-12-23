@@ -5,11 +5,13 @@ export class AddOrderToQuestions1731540000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "questions" ADD COLUMN "order" integer NOT NULL DEFAULT 0`,
+      `ALTER TABLE "questions" ADD COLUMN IF NOT EXISTS "order" integer NOT NULL DEFAULT 0`,
     );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`ALTER TABLE "questions" DROP COLUMN "order"`);
+    await queryRunner.query(
+      `ALTER TABLE "questions" DROP COLUMN IF EXISTS "order"`,
+    );
   }
 }

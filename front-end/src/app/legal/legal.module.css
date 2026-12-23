@@ -1,0 +1,217 @@
+.page {
+	min-height: 100vh;
+	background: #f8fafc;
+	color: #333333;
+	font-family: rawline, Raleway, sans-serif;
+}
+
+.topbar {
+	background: #1451b4;
+	padding: 0.75rem 1rem;
+}
+
+.back {
+	color: #ffffff;
+	font-weight: 600;
+	font-size: 0.875rem;
+	text-decoration: underline;
+}
+
+.main {
+	max-width: 56rem;
+	margin: 0 auto;
+	padding: 2rem 1rem 4rem;
+}
+
+.pageTitle {
+	font-size: 1.75rem;
+	font-weight: 700;
+	color: #1451b4;
+	margin-bottom: 0.5rem;
+}
+
+.pageSubtitle {
+	color: #555555;
+	margin-bottom: 2rem;
+}
+
+.toc {
+	background: #ffffff;
+	border: 1px solid #e5e7eb;
+	border-left: 4px solid #1451b4;
+	border-radius: 0.375rem;
+	padding: 1rem 1.25rem;
+	margin-bottom: 2.5rem;
+}
+
+.toc h2 {
+	font-size: 0.875rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: #555555;
+	margin-bottom: 0.5rem;
+}
+
+.toc ul {
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+}
+
+.toc a {
+	color: #1451b4;
+	text-decoration: underline;
+	font-weight: 600;
+}
+
+.doc {
+	background: #ffffff;
+	border: 1px solid #e5e7eb;
+	border-radius: 0.5rem;
+	padding: 1.5rem 1.25rem;
+	margin-bottom: 2.5rem;
+	scroll-margin-top: 1rem;
+	line-height: 1.7;
+	font-size: 0.9375rem;
+	overflow-wrap: break-word;
+}
+
+@media (min-width: 640px) {
+	.doc {
+		padding: 2.5rem 3rem;
+	}
+}
+
+.doc > h1 {
+	font-size: 1.5rem;
+	font-weight: 700;
+	color: #1451b4;
+	margin-bottom: 1rem;
+	padding-bottom: 0.75rem;
+	border-bottom: 2px solid #e5e7eb;
+}
+
+.doc h2 {
+	font-size: 1.125rem;
+	font-weight: 700;
+	color: #1451b4;
+	margin: 2rem 0 0.75rem;
+	scroll-margin-top: 1rem;
+}
+
+.doc h3 {
+	font-size: 1rem;
+	font-weight: 700;
+	color: #333333;
+	margin: 1.5rem 0 0.5rem;
+	scroll-margin-top: 1rem;
+}
+
+.doc p {
+	margin: 0.75rem 0;
+}
+
+.doc ul {
+	list-style: disc;
+	padding-left: 1.5rem;
+	margin: 0.75rem 0;
+}
+
+.doc ol {
+	list-style: decimal;
+	padding-left: 1.5rem;
+	margin: 0.75rem 0;
+}
+
+.doc li {
+	margin: 0.375rem 0;
+}
+
+.doc a {
+	color: #1451b4;
+	text-decoration: underline;
+}
+
+.doc blockquote {
+	border-left: 4px solid #1451b4;
+	background: #f1f5f9;
+	padding: 0.75rem 1rem;
+	border-radius: 0 0.25rem 0.25rem 0;
+	margin: 1rem 0;
+}
+
+.doc code {
+	background: #f1f5f9;
+	border-radius: 0.25rem;
+	padding: 0.1rem 0.3rem;
+	font-size: 0.875em;
+	word-break: break-all;
+}
+
+.doc hr {
+	border: 0;
+	border-top: 1px solid #e5e7eb;
+	margin: 2rem 0;
+}
+
+.doc :global(.tableWrap) {
+	overflow-x: auto;
+	margin: 1rem 0;
+	border: 1px solid #e5e7eb;
+	border-radius: 0.375rem;
+}
+
+.doc table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.875rem;
+}
+
+.doc th,
+.doc td {
+	border-bottom: 1px solid #e5e7eb;
+	padding: 0.5rem 0.75rem;
+	text-align: left;
+	vertical-align: top;
+	min-width: 8rem;
+}
+
+.doc th {
+	background: #f1f5f9;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.doc tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.doc :global(details.history) {
+	border: 1px solid #e5e7eb;
+	border-radius: 0.375rem;
+	margin: 1.5rem 0 0.5rem;
+	background: #f8fafc;
+}
+
+.doc :global(details.history summary) {
+	cursor: pointer;
+	font-weight: 700;
+	color: #1451b4;
+	padding: 0.75rem 1rem;
+}
+
+.doc :global(details.history[open] summary) {
+	border-bottom: 1px solid #e5e7eb;
+}
+
+.doc :global(details.history .tableWrap) {
+	border: 0;
+	margin: 0;
+}
+
+/* Negritos remanescentes (rótulos de tópico e definições) não competem com os títulos. */
+.doc strong {
+	font-weight: 600;
+}

@@ -4,7 +4,9 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
 } from 'class-validator';
+import { PASSWORD_POLICY_REGEX } from '../../../shared/password-policy';
 
 export class CreateAdminDto {
   @IsString()
@@ -21,6 +23,7 @@ export class CreateAdminDto {
   email: string;
 
   @IsString()
+  @Matches(PASSWORD_POLICY_REGEX, { message: 'admin.password_weak' })
   password: string;
 
   @IsOptional()

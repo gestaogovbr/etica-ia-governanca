@@ -1,7 +1,8 @@
 import {
-  ArrayNotEmpty,
   IsArray,
+  IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
@@ -14,6 +15,11 @@ class CreateResponseAnswerDto {
 
   @IsOptional()
   value?: any;
+
+  // Versao da questao exibida ao usuario (rascunho retomado pode estar numa versao anterior).
+  @IsOptional()
+  @IsInt()
+  question_version?: number;
 }
 
 class CreateSessionScoreDto {
@@ -51,8 +57,10 @@ export class CreateResponseDto {
   @IsNumber()
   response_id?: number;
 
+  // Sem @ArrayNotEmpty: uma secao pode nao ter questoes para o ator atual, entao o
+  // "Avancar"/"Salvar e continuar depois" envia answers vazio apenas para avancar/atualizar
+  // o rascunho (com response_id). A exigencia de >= 1 resposta fica so na criacao (service).
   @IsArray()
-  @ArrayNotEmpty()
   @ValidateNested({ each: true })
   @Type(() => CreateResponseAnswerDto)
   answers: CreateResponseAnswerDto[];
@@ -62,4 +70,8 @@ export class CreateResponseDto {
   @ValidateNested({ each: true })
   @Type(() => CreateSessionScoreDto)
   session_scores?: CreateSessionScoreDto[];
+
+  @IsOptional()
+  @IsObject()
+  meta?: Record<string, any>;
 }

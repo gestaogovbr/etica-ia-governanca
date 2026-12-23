@@ -41,6 +41,10 @@ export class ResponseAnswer {
   @Column('decimal', { precision: 10, scale: 2, default: 0 })
   points: number;
 
+  // Versao da questao contra a qual a resposta foi dada (null = anterior ao versionamento).
+  @Column({ type: 'integer', nullable: true })
+  question_version: number | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   date_created: Date;
 

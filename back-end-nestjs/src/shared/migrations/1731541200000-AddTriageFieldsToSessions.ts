@@ -7,25 +7,31 @@ export class AddTriageFieldsToSessions1731541200000
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "sessions" ADD COLUMN "is_triage" boolean NOT NULL DEFAULT false`,
+      `ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "is_triage" boolean NOT NULL DEFAULT false`,
     );
     await queryRunner.query(
-      `ALTER TABLE "sessions" ADD COLUMN "next_session_code" character varying(120)`,
+      `ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "next_session_code" character varying(120)`,
     );
     await queryRunner.query(
-      `ALTER TABLE "sessions" ADD COLUMN "triage_config" jsonb`,
+      `ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "triage_config" jsonb`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "is_testing" boolean NOT NULL DEFAULT false`,
     );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(
-      `ALTER TABLE "sessions" DROP COLUMN "triage_config"`,
+      `ALTER TABLE "sessions" DROP COLUMN IF EXISTS "is_testing"`,
     );
     await queryRunner.query(
-      `ALTER TABLE "sessions" DROP COLUMN "next_session_code"`,
+      `ALTER TABLE "sessions" DROP COLUMN IF EXISTS "triage_config"`,
     );
     await queryRunner.query(
-      `ALTER TABLE "sessions" DROP COLUMN "is_triage"`,
+      `ALTER TABLE "sessions" DROP COLUMN IF EXISTS "next_session_code"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "sessions" DROP COLUMN IF EXISTS "is_triage"`,
     );
   }
 }

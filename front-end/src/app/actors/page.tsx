@@ -153,14 +153,14 @@ export default function ActorsPage() {
 							</p>
 						</div>
 
-						<div className="mt-4 overflow-x-auto -mx-4 sm:mx-0">
-							<table className="min-w-full divide-y divide-gray-300 bg-white">
+						<div className="mt-4 max-w-full overflow-x-auto">
+							<table className="min-w-[760px] w-full divide-y divide-gray-300 bg-white">
 								<thead>
 									<tr>
 										<th className="py-2 px-4 border-b text-left">{t("actors.name")}</th>
 										<th className="py-2 px-4 border-b text-left">{t("actors.status")}</th>
 										<th className="py-2 px-4 border-b text-left">{t("actors.updated_in")}</th>
-										<th className="py-2 px-4 border-b text-center">{t("actors.actions")}</th>
+										<th className="sticky right-0 z-20 bg-white py-2 px-4 border-b text-center shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">{t("actors.actions")}</th>
 									</tr>
 								</thead>
 								<tbody className="divide-y divide-gray-200">
@@ -204,7 +204,7 @@ export default function ActorsPage() {
 														})
 														: "-"}
 												</td>
-												<td className="py-2 px-4 text-right space-x-2">
+												<td className="sticky right-0 z-10 bg-white py-2 px-4 text-right space-x-2 shadow-[-8px_0_12px_-12px_rgba(0,0,0,0.35)]">
 													<button
 														className="br-button circle mr-2"
 														onClick={() => toggleModal(actor)}

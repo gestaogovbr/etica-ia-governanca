@@ -1,9 +1,9 @@
 import { DocumentBuilder } from '@nestjs/swagger';
 
 export const swaggerConfig = new DocumentBuilder()
-  .setTitle('AIE Backend API')
+  .setTitle('Projeto base NestJS')
   .setDescription(
-    'REST API of the Framework for Ethical Impact Self-Assessment in AI for the Public Sector (AIE).',
+    'Projeto base para iniciar novos projetos utilizando NestJS.',
   )
   .setVersion('1.0')
   .addBearerAuth(
@@ -12,7 +12,7 @@ export const swaggerConfig = new DocumentBuilder()
       scheme: 'bearer',
       bearerFormat: 'JWT',
       name: 'JWT',
-      description: 'JWT access token',
+      description: 'Token de acesso JWT',
       in: 'header',
     },
     'JWT-auth',

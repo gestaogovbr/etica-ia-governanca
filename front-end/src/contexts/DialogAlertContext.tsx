@@ -11,10 +11,11 @@ interface DialogProps {
   icon: string;
   otherAction: () => void,
   cancelar?:boolean
+  cancelText?:string
 }
 
 interface DialogContextType {
-  showDialog: (title: string, content: string, buttonColor: string, buttonText: string, icon:string, otherAction:()=>void, cancelar?:boolean) => void;
+  showDialog: (title: string, content: string, buttonColor: string, buttonText: string, icon:string, otherAction:()=>void, cancelar?:boolean, cancelText?:string) => void;
   hideDialog: () => void;
 }
 
@@ -49,11 +50,12 @@ export const DialogAlertProvider: React.FC<DialogProviderProps> = ({ children })
 		buttonText: '',
 		icon: '',
 		otherAction: ()=>{},
-		cancelar: false
+		cancelar: false,
+		cancelText: undefined
 	});
 
-	const showDialog = (title: string, content: string, buttonColor: string, buttonText: string, icon:string, otherAction:()=>void, cancelar?:boolean) => {
-		setDialogProps({ title, content, buttonColor, buttonText, icon, otherAction, cancelar });
+	const showDialog = (title: string, content: string, buttonColor: string, buttonText: string, icon:string, otherAction:()=>void, cancelar?:boolean, cancelText?:string) => {
+		setDialogProps({ title, content, buttonColor, buttonText, icon, otherAction, cancelar, cancelText });
 		setIsOpen(true);
 	};
 

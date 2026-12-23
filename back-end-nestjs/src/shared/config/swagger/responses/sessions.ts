@@ -6,7 +6,19 @@ const rawSession = {
         active: { type: "boolean" },
         code: { type: "string" },
         description: { type: "string" },
-        ethical_principles: { type: "string" },
+        ethical_principles: { type: "string", nullable: true },
+        learning_resources: {
+            type: "array",
+            nullable: true,
+            items: {
+                type: "object",
+                properties: {
+                    text: { type: "string" },
+                    url: { type: "string", nullable: true },
+                    max_percentage: { type: "number", nullable: true },
+                },
+            },
+        },
         is_testing: { type: "boolean" },
         is_triage: { type: "boolean" },
         name: { type: "string" },
